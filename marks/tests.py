@@ -386,6 +386,23 @@ class SubjectAllotmentTestCase(TestCase):
         mark = Mark.objects.get(student=stu, exam=self.exam, subject=self.subject1)
         self.assertEqual(float(mark.marks_obtained), 85.0)
 
+    def test_live_student_search_elements_present(self):
+        from accounts.models import Section
+        from students.models import Student
+        sec = Section.objects.create(group=self.group, year="1", name="S1", academic_year=self.year)
+        stu = Student.objects.create(admission_number="SRCH001", name="Search Student", section=sec, academic_year=self.year, is_active=True)
+
+        entry_url = reverse('marks_entry', args=[self.exam.id]) + f"?section={sec.id}"
+        res = self.client.get(entry_url)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'data-search-input')
+        self.assertContains(res, 'data-search-table="#marksTable"')
+        self.assertContains(res, 'data-search-counter')
+        self.assertContains(res, 'Search by name or admission no...')
+        self.assertContains(res, 'student_search.js')
+        self.assertContains(res, f'data-student-name="{stu.name}"')
+        self.assertContains(res, f'data-admission-no="{stu.admission_number}"')
+
 
 
 

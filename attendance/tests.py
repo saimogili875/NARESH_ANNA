@@ -146,3 +146,15 @@ class AttendanceFeaturesTest(TestCase):
             content_type='application/json'
         )
         self.assertEqual(res_invalid_status.status_code, 400)
+
+    def test_live_student_search_elements_present(self):
+        today = timezone.localdate()
+        res = self.client.get(reverse('attendance_list') + f'?section={self.section.pk}&date={today.isoformat()}')
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'data-search-input')
+        self.assertContains(res, 'data-search-table="#editableAttendanceTable"')
+        self.assertContains(res, 'data-search-counter')
+        self.assertContains(res, 'Search by name or admission no...')
+        self.assertContains(res, 'student_search.js')
+        self.assertContains(res, f'data-student-name="{self.student1.name}"')
+        self.assertContains(res, f'data-admission-no="{self.student1.admission_number}"')
