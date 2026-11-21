@@ -76,8 +76,8 @@ class GroupSectionSearchAndDeleteTestCase(TestCase):
         self.ay = AcademicYear.objects.create(
             name='2024-2025', is_active=True, start_date='2024-06-01', end_date='2025-05-31'
         )
-        self.grp1 = Group.objects.create(name='MPC Group', code='MPC_TEST', academic_year=self.ay)
-        self.grp2 = Group.objects.create(name='BiPC Group', code='BIPC_TEST', academic_year=self.ay)
+        self.grp1 = Group.objects.create(name='MPC Group', code='MPC_TEST')
+        self.grp2 = Group.objects.create(name='BiPC Group', code='BIPC_TEST')
         self.sec1 = Section.objects.create(group=self.grp1, year='1', name='A', academic_year=self.ay)
         self.sec2 = Section.objects.create(group=self.grp2, year='2', name='B', academic_year=self.ay)
 
@@ -236,13 +236,13 @@ class GroupDeletionRulesTestCase(TestCase):
         )
 
     def test_group_with_0_sections_and_0_students_deletes(self):
-        grp = Group.objects.create(name='EmptyGroup', code='EMPTY1', academic_year=self.ay)
+        grp = Group.objects.create(name='EmptyGroup', code='EMPTY1')
         res = self.client.post(reverse('group_delete', args=[grp.pk]), follow=True)
         self.assertEqual(res.status_code, 200)
         self.assertFalse(Group.objects.filter(pk=grp.pk).exists())
 
     def test_group_with_sections_and_0_students_needs_confirm(self):
-        grp = Group.objects.create(name='GroupWithSec', code='GWSEC1', academic_year=self.ay)
+        grp = Group.objects.create(name='GroupWithSec', code='GWSEC1')
         sec = Section.objects.create(group=grp, year='1', name='A', academic_year=self.ay)
         
         # Unconfirmed delete should fail and keep group + section
@@ -260,7 +260,7 @@ class GroupDeletionRulesTestCase(TestCase):
         self.assertFalse(Section.objects.filter(pk=sec.pk).exists())
 
     def test_group_with_only_inactive_students_is_blocked(self):
-        grp = Group.objects.create(name='InactiveGroup', code='INACT1', academic_year=self.ay)
+        grp = Group.objects.create(name='InactiveGroup', code='INACT1')
         sec = Section.objects.create(group=grp, year='1', name='A', academic_year=self.ay)
         Student.objects.create(
             admission_number='INACT_01', name='Inactive Sam', section=sec, academic_year=self.ay, is_active=False
@@ -274,7 +274,7 @@ class GroupDeletionRulesTestCase(TestCase):
         self.assertTrue(Section.objects.filter(pk=sec.pk).exists())
 
     def test_group_with_active_students_is_blocked(self):
-        grp = Group.objects.create(name='ActiveGroup', code='ACT1', academic_year=self.ay)
+        grp = Group.objects.create(name='ActiveGroup', code='ACT1')
         sec = Section.objects.create(group=grp, year='1', name='A', academic_year=self.ay)
         Student.objects.create(
             admission_number='ACT_01', name='Active Alice', section=sec, academic_year=self.ay, is_active=True
@@ -287,7 +287,7 @@ class GroupDeletionRulesTestCase(TestCase):
         self.assertTrue(Section.objects.filter(pk=sec.pk).exists())
 
     def test_section_with_students_is_blocked(self):
-        grp = Group.objects.create(name='SecGroup', code='SECGRP', academic_year=self.ay)
+        grp = Group.objects.create(name='SecGroup', code='SECGRP')
         sec = Section.objects.create(group=grp, year='1', name='A', academic_year=self.ay)
         Student.objects.create(
             admission_number='SEC_01', name='Section Student', section=sec, academic_year=self.ay, is_active=True
@@ -300,19 +300,19 @@ class GroupDeletionRulesTestCase(TestCase):
 
     def test_non_admin_user_gets_denied(self):
         self.client.force_login(self.staff)
-        grp = Group.objects.create(name='NonAdminGroup', code='NADMIN', academic_year=self.ay)
+        grp = Group.objects.create(name='NonAdminGroup', code='NADMIN')
         res = self.client.post(reverse('group_delete', args=[grp.pk]), {'confirm': '1'})
         self.assertNotEqual(res.status_code, 200)
         self.assertTrue(Group.objects.filter(pk=grp.pk).exists())
 
     def test_get_request_to_delete_url_rejected(self):
-        grp = Group.objects.create(name='GetGroup', code='GETGRP', academic_year=self.ay)
+        grp = Group.objects.create(name='GetGroup', code='GETGRP')
         res = self.client.get(reverse('group_delete', args=[grp.pk]))
         self.assertEqual(res.status_code, 405)
         self.assertTrue(Group.objects.filter(pk=grp.pk).exists())
 
     def test_no_raw_protected_error_text_in_messages(self):
-        grp = Group.objects.create(name='RawErrGroup', code='RAWERR', academic_year=self.ay)
+        grp = Group.objects.create(name='RawErrGroup', code='RAWERR')
         sec = Section.objects.create(group=grp, year='1', name='A', academic_year=self.ay)
         Student.objects.create(
             admission_number='RAW_01', name='Raw Student', section=sec, academic_year=self.ay, is_active=True
@@ -327,16 +327,16 @@ class GroupDeletionRulesTestCase(TestCase):
         admin_obj = GroupAdmin(Group, site)
         
         # 1. Group with students -> blocked
-        grp_students = Group.objects.create(name='AdminGrp1', code='AGRP1', academic_year=self.ay)
+        grp_students = Group.objects.create(name='AdminGrp1', code='AGRP1')
         sec1 = Section.objects.create(group=grp_students, year='1', name='A', academic_year=self.ay)
         Student.objects.create(admission_number='AG1', name='Ag Student', section=sec1, academic_year=self.ay)
 
         # 2. Group with sections (0 students) -> blocked with clear warning message
-        grp_sections = Group.objects.create(name='AdminGrp2', code='AGRP2', academic_year=self.ay)
+        grp_sections = Group.objects.create(name='AdminGrp2', code='AGRP2')
         Section.objects.create(group=grp_sections, year='1', name='A', academic_year=self.ay)
 
         # 3. Group with 0 sections & 0 students -> deletes
-        grp_empty = Group.objects.create(name='AdminGrp3', code='AGRP3', academic_year=self.ay)
+        grp_empty = Group.objects.create(name='AdminGrp3', code='AGRP3')
 
         req = self.client.get('/').wsgi_request
         req.user = self.admin
@@ -349,7 +349,7 @@ class GroupDeletionRulesTestCase(TestCase):
         self.assertFalse(Group.objects.filter(pk=grp_empty.pk).exists())
 
     def test_transaction_rollback_on_failure(self):
-        grp = Group.objects.create(name='RollbackGroup', code='RBACK', academic_year=self.ay)
+        grp = Group.objects.create(name='RollbackGroup', code='RBACK')
         sec = Section.objects.create(group=grp, year='1', name='A', academic_year=self.ay)
 
         with patch.object(Group, 'delete', side_effect=Exception("Database failure during group delete")):

@@ -54,7 +54,6 @@ class Command(BaseCommand):
             code="MPC",
             defaults={
                 'name': "MPC",
-                'academic_year': academic_year,
                 'subjects_text': "Maths, Physics, Chemistry",
             }
         )

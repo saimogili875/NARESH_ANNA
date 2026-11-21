@@ -54,7 +54,6 @@ class Command(BaseCommand):
             code="TEST",
             defaults={
                 'name': "Test Group",
-                'academic_year': academic_year,
                 'subjects_text': "Test Subjects",
             }
         )

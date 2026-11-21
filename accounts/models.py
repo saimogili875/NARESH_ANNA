@@ -58,7 +58,6 @@ class AcademicYear(models.Model):
 class Group(models.Model):
     name = models.CharField(max_length=20)  # MPC, BiPC, etc.
     code = models.CharField(max_length=10, unique=True)
-    academic_year = models.ForeignKey(AcademicYear, on_delete=models.PROTECT, null=True)
     
     # UI Styling fields
     color = models.CharField(max_length=20, default='#374151')

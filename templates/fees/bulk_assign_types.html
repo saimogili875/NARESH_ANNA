@@ -1,0 +1,199 @@
+{% extends 'base.html' %}
+{% block title %}Bulk Assign Fee Types{% endblock %}
+{% block page_title %}Bulk Assign Fee Types{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{% url 'fee_type_manage' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left"></i> Back to Manage Fee Types
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-9 col-md-10">
+        <div class="card shadow-sm border-0 mb-4">
+            <div class="card-header bg-primary text-white border-0 py-3 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0"><i class="bi bi-collection-fill me-2"></i>Bulk Assign Fee Types to Sections</h6>
+                <span class="badge bg-white text-primary fw-semibold">{{ selected_year.name }}</span>
+            </div>
+            <div class="card-body p-4">
+                <!-- Academic Year Switcher -->
+                <div class="mb-4 p-3 bg-light rounded border">
+                    <div class="row align-items-center g-2">
+                        <div class="col-auto">
+                            <label class="form-label fw-bold mb-0"><i class="bi bi-calendar3 me-1"></i>Academic Year:</label>
+                        </div>
+                        <div class="col-auto">
+                            <select class="form-select form-select-sm" onchange="window.location.href='?academic_year=' + this.value;">
+                                {% for ay in academic_years %}
+                                <option value="{{ ay.id }}" {% if ay.id == selected_year.id %}selected{% endif %}>
+                                    {{ ay.name }}{% if ay.is_active %} (Active){% endif %}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-auto text-muted small">
+                            (Switch to manage fee types created under another academic year)
+                        </div>
+                    </div>
+                </div>
+
+                <form method="POST">
+                    {% csrf_token %}
+                    <input type="hidden" name="academic_year" value="{{ selected_year.id }}">
+
+                    <!-- Step 1: Select Fee Types and Enter Amounts -->
+                    <div class="mb-4">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <label class="form-label fw-bold mb-0">
+                                1. Select Fee Types & Enter Amounts <span class="text-danger">*</span>
+                            </label>
+                            <span class="text-muted small">Only checked fee types will be applied.</span>
+                        </div>
+
+                        <div class="border rounded bg-light p-3">
+                            {% if fee_types %}
+                            <div class="table-responsive">
+                                <table class="table table-sm table-hover align-middle mb-0 bg-white border rounded">
+                                    <thead class="table-light text-secondary" style="font-size: 0.85rem">
+                                        <tr>
+                                            <th style="width: 44px;" class="text-center">
+                                                <input class="form-check-input" type="checkbox" id="selectAllFeeTypes" title="Select / Deselect all fee types">
+                                            </th>
+                                            <th>FEE TYPE NAME</th>
+                                            <th style="width: 260px;">AMOUNT (₹) <span class="text-danger">*</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for ft in fee_types %}
+                                        <tr>
+                                            <td class="text-center">
+                                                <input class="form-check-input ft-checkbox" type="checkbox" name="fee_types" value="{{ ft.id }}" id="ft_{{ ft.id }}">
+                                            </td>
+                                            <td>
+                                                <label class="form-check-label fw-semibold text-dark" for="ft_{{ ft.id }}" style="cursor: pointer;">
+                                                    {{ ft.name }}
+                                                </label>
+                                            </td>
+                                            <td>
+                                                <div class="input-group input-group-sm">
+                                                    <span class="input-group-text bg-white">₹</span>
+                                                    <input type="number" step="1" min="0" name="amount_{{ ft.id }}" id="amount_{{ ft.id }}" 
+                                                           class="form-control ft-amount" placeholder="e.g. 5000">
+                                                </div>
+                                            </td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {% else %}
+                            <div class="text-muted py-2">
+                                <i class="bi bi-info-circle me-1"></i> No fee types created yet for {{ selected_year.name }}.
+                                <a href="{% url 'fee_type_manage' %}" class="fw-semibold ms-1">Create one in Manage Fee Types</a>.
+                            </div>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Step 2: Select Sections -->
+                    <div class="mb-4">
+                        <label class="form-label fw-bold mb-2">2. Select Sections <span class="text-danger">*</span></label>
+                        
+                        <div class="border rounded p-3 bg-light" style="max-height: 400px; overflow-y: auto;">
+                            {% regroup sections by group as group_list %}
+                            {% for group in group_list %}
+                            <div class="mb-3">
+                                <div class="form-check fw-bold mb-2 pb-1 border-bottom">
+                                    <input class="form-check-input group-checkbox" type="checkbox" id="group_{{ group.grouper.id }}">
+                                    <label class="form-check-label text-primary" for="group_{{ group.grouper.id }}">
+                                        {{ group.grouper.name }} Group
+                                    </label>
+                                </div>
+                                <div class="row g-2 ms-3">
+                                    {% for section in group.list %}
+                                    <div class="col-md-6">
+                                        <div class="form-check">
+                                            <input class="form-check-input section-checkbox group-{{ group.grouper.id }}" 
+                                                   type="checkbox" name="sections" value="{{ section.id }}" 
+                                                   id="section_{{ section.id }}">
+                                            <label class="form-check-label" for="section_{{ section.id }}">
+                                                Yr{{ section.year }} - {{ section.name }}
+                                            </label>
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            {% empty %}
+                                <div class="text-muted">No sections available.</div>
+                            {% endfor %}
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end gap-2 mt-4 pt-2 border-top">
+                        <a href="{% url 'fee_type_manage' %}" class="btn btn-light">Cancel</a>
+                        <button type="submit" class="btn btn-primary px-4">
+                            <i class="bi bi-check-circle me-1"></i> Assign Fee Types
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Group checkbox ticks all its sections
+    const groupCheckboxes = document.querySelectorAll('.group-checkbox');
+    groupCheckboxes.forEach(groupCb => {
+        groupCb.addEventListener('change', function() {
+            const groupId = this.id.split('_')[1];
+            const sectionCheckboxes = document.querySelectorAll('.group-' + groupId);
+            sectionCheckboxes.forEach(sectionCb => {
+                sectionCb.checked = this.checked;
+            });
+        });
+    });
+
+    // If a section is unchecked, uncheck the parent group
+    const sectionCheckboxes = document.querySelectorAll('.section-checkbox');
+    sectionCheckboxes.forEach(sectionCb => {
+        sectionCb.addEventListener('change', function() {
+            if (!this.checked) {
+                const groupClass = Array.from(this.classList).find(c => c.startsWith('group-'));
+                if (groupClass) {
+                    const groupId = groupClass.split('-')[1];
+                    const parentGroup = document.getElementById('group_' + groupId);
+                    if (parentGroup) parentGroup.checked = false;
+                }
+            }
+        });
+    });
+
+    // Select/Deselect all fee types
+    const selectAllFeeTypes = document.getElementById('selectAllFeeTypes');
+    const ftCheckboxes = document.querySelectorAll('.ft-checkbox');
+    if (selectAllFeeTypes) {
+        selectAllFeeTypes.addEventListener('change', function() {
+            ftCheckboxes.forEach(cb => {
+                cb.checked = selectAllFeeTypes.checked;
+            });
+        });
+    }
+
+    // Auto-focus amount field when fee type checkbox is checked
+    ftCheckboxes.forEach(cb => {
+        cb.addEventListener('change', function() {
+            if (this.checked) {
+                const amtInput = document.getElementById('amount_' + this.value);
+                if (amtInput && !amtInput.value) {
+                    amtInput.focus();
+                }
+            }
+        });
+    });
+});
+</script>
+{% endblock %}

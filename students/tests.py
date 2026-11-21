@@ -13,7 +13,7 @@ class StudentAuthorizationAndImportTest(TestCase):
     def setUp(self):
         self.year = AcademicYear.objects.create(name='2026-2027', start_date='2026-06-01', end_date='2027-05-31', is_active=True)
         self.admin = User.objects.create_user(username='admin_user', password='password123', role='admin')
-        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC', 'academic_year': self.year})
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
         self.sec_a = Section.objects.create(group=self.group, year='1', name='A', academic_year=self.year)
         self.sec_b = Section.objects.create(group=self.group, year='1', name='B', academic_year=self.year)
 
@@ -29,13 +29,13 @@ class StudentAuthorizationAndImportTest(TestCase):
     def test_sec_204_student_list_faculty_authorization(self):
         self.client.force_login(self.fac_user)
         # Faculty assigned to Sec A should see Student Alpha, but not Student Beta
-        res = self.client.get(reverse('student_list'))
+        res = self.client.get(reverse('student_list'), HTTP_X_REQUESTED_WITH='XMLHttpRequest')
         self.assertEqual(res.status_code, 200)
         self.assertContains(res, 'Student Alpha')
         self.assertNotContains(res, 'Student Beta')
 
         # Searching for Student Beta (mobile/name) should return no results for Faculty A
-        res_search = self.client.get(reverse('student_list') + '?q=Beta')
+        res_search = self.client.get(reverse('student_list') + '?q=Beta', HTTP_X_REQUESTED_WITH='XMLHttpRequest')
         self.assertEqual(res_search.status_code, 200)
         self.assertNotContains(res_search, 'Student Beta')
 

@@ -33,11 +33,11 @@ class SectionInline(admin.TabularInline):
 
 @admin.register(Group)
 class GroupAdmin(admin.ModelAdmin):
-    list_display = ('name', 'code', 'academic_year', 'color', 'icon')
+    list_display = ('name', 'code', 'color', 'icon')
     inlines = [SectionInline]
     fieldsets = (
         (None, {
-            'fields': ('name', 'code', 'academic_year')
+            'fields': ('name', 'code')
         }),
         ('UI Styling', {
             'fields': ('color', 'bg_color', 'border_color', 'icon', 'subjects_text')

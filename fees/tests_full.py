@@ -48,7 +48,7 @@ class BaseFeeTestCase(TestCase):
         )
 
         # Groups & Sections (migration 0008 pre-seeds MPC, BiPC, CEC, MEC)
-        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC', 'academic_year': self.year})
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
         self.section_a, _ = Section.objects.get_or_create(group=self.group, year='1', name='A', defaults={'academic_year': self.year})
         self.section_b, _ = Section.objects.get_or_create(group=self.group, year='1', name='B', defaults={'academic_year': self.year})
 

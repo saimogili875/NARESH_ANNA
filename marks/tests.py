@@ -12,7 +12,7 @@ class SubjectAllotmentTestCase(TestCase):
             name="2025-2026", is_active=True,
             start_date=date(2025, 6, 1), end_date=date(2026, 5, 31)
         )
-        self.group, _ = Group.objects.get_or_create(code="MPC", defaults={'name': "MPC", 'academic_year': self.year})
+        self.group, _ = Group.objects.get_or_create(code="MPC", defaults={'name': "MPC"})
         self.category = ExamCategory.objects.create(name="IPE", is_fixed_marks=False)
         self.config = GroupCategoryConfig.objects.create(group=self.group, category=self.category)
         self.subject1 = Subject.objects.create(name="Physics")
@@ -91,7 +91,7 @@ class SubjectAllotmentTestCase(TestCase):
         self.assertEqual(max2.max_marks, 100)
 
     def test_exam_add_validation_unconfigured_group(self):
-        other_group = Group.objects.create(name="BPC", code="BPC", academic_year=self.year)
+        other_group = Group.objects.create(name="BPC", code="BPC")
         url = reverse('exam_add')
         response = self.client.post(url, {
             'exam_type': self.exam_type.id,

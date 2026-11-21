@@ -12,7 +12,7 @@ class AttendanceFeaturesTest(TestCase):
     def setUp(self):
         self.year = AcademicYear.objects.create(name='2026-2027', start_date='2026-06-01', end_date='2027-05-31', is_active=True)
         self.admin = User.objects.create_user(username='admin_user', password='password123', role='admin')
-        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC', 'academic_year': self.year})
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
         self.section = Section.objects.create(group=self.group, year='1', name='A', academic_year=self.year)
 
         self.student1 = Student.objects.create(name='Student 1', admission_number='ATT001', section=self.section, academic_year=self.year, mobile='9876543210')

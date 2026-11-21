@@ -580,7 +580,7 @@ def student_import_excel(request):
                                  or Group.objects.filter(name__iexact=group_code).first())
                         if not group:
                             group = Group.objects.create(
-                                name=group_code, code=group_code, academic_year=active_year)
+                                name=group_code, code=group_code)
                         section, _ = Section.objects.get_or_create(
                             group=group, year=year_val, name=sec_name,
                             academic_year=active_year,

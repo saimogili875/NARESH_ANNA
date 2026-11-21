@@ -48,8 +48,11 @@
     </div>
     <div class="col-md-7">
         <div class="card shadow-sm border-0">
-            <div class="card-header bg-white border-bottom py-3">
+            <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
                 <h6 class="mb-0 fw-bold"><i class="bi bi-list-ul me-2"></i>Active Fee Types</h6>
+                <a href="{% url 'fee_type_bulk_assign' %}" class="btn btn-sm btn-primary">
+                    <i class="bi bi-collection-fill me-1"></i> Bulk Assign Fee Types
+                </a>
             </div>
             <div class="card-body p-0">
                 <div class="table-responsive">
@@ -75,6 +78,9 @@
                                 <td class="text-nowrap">
                                     <a href="{% url 'fee_set_bulk' %}" class="btn btn-sm btn-primary me-1" title="Bulk Assign Tuition Fee to Sections">
                                         <i class="bi bi-people-fill"></i> Bulk Assign Tuition
+                                    </a>
+                                    <a href="{% url 'fee_type_bulk_assign' %}" class="btn btn-sm btn-outline-primary" title="Bulk Assign Fee Types to Sections">
+                                        <i class="bi bi-collection-fill"></i> Bulk Assign Fee Types
                                     </a>
                                 </td>
                             </tr>

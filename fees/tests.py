@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
@@ -12,7 +13,7 @@ class FeeManagementFeaturesTest(TestCase):
             name='2026-2027', start_date='2026-06-01', end_date='2027-05-31', is_active=True
         )
         self.admin = User.objects.create_user(username='admin_user', password='password123', role='admin')
-        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC', 'academic_year': self.year})
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
         self.section, _ = Section.objects.get_or_create(group=self.group, year='1', name='A', defaults={'academic_year': self.year})
         self.student = Student.objects.create(
             name='Test Student',
@@ -108,7 +109,7 @@ class FeeManagementFeaturesTest(TestCase):
         self.assertContains(response, 'Lab Fee')
 
         # Check fee_list pending status filter
-        response = self.client.get(reverse('fee_list') + '?status=pending')
+        response = self.client.get(reverse('fee_list') + '?status=pending', HTTP_X_REQUESTED_WITH='XMLHttpRequest')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.student.name)
 
@@ -116,12 +117,12 @@ class FeeManagementFeaturesTest(TestCase):
         FeePayment.objects.create(fee_charge=charge, amount=3000, payment_date=timezone.localdate(), receipt_number='RCPTEST2')
 
         # Now all fees are paid - student should be hidden from default pending list
-        response = self.client.get(reverse('fee_list') + '?status=pending')
+        response = self.client.get(reverse('fee_list') + '?status=pending', HTTP_X_REQUESTED_WITH='XMLHttpRequest')
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, self.student.name)
 
         # But student should still show up when filtering status=paid or status=all
-        response = self.client.get(reverse('fee_list') + '?status=paid')
+        response = self.client.get(reverse('fee_list') + '?status=paid', HTTP_X_REQUESTED_WITH='XMLHttpRequest')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.student.name)
 
@@ -193,7 +194,7 @@ class FeeManagementFeaturesTest(TestCase):
         charge_books = StudentFeeCharge.objects.create(student=self.student, fee_type=ft_books, amount_assigned=2000)
 
         # Filter by Books Fee + status=pending -> Should contain student
-        res1 = self.client.get(reverse('fee_list') + f'?fee_type={ft_books.id}&status=pending')
+        res1 = self.client.get(reverse('fee_list') + f'?fee_type={ft_books.id}&status=pending', HTTP_X_REQUESTED_WITH='XMLHttpRequest')
         self.assertEqual(res1.status_code, 200)
         self.assertContains(res1, self.student.name)
 
@@ -305,7 +306,7 @@ class FeeManagementFeaturesTest(TestCase):
         fac_client.force_login(fac_user)
 
         # SEC-201: fee_list only shows Student A in section A, not Student B in section B
-        res_list = fac_client.get(reverse('fee_list'))
+        res_list = fac_client.get(reverse('fee_list'), HTTP_X_REQUESTED_WITH='XMLHttpRequest')
         self.assertEqual(res_list.status_code, 200)
         self.assertContains(res_list, self.student.name)
         self.assertNotContains(res_list, student_b.name)
@@ -380,6 +381,117 @@ class FeeManagementFeaturesTest(TestCase):
         sf_next = StudentFee.objects.create(student=self.student, academic_year=next_year, total_fee=60000)
         sf_current = StudentFee.objects.get(student=self.student, academic_year=self.year)
         self.assertNotEqual(sf_current.pk, sf_next.pk)
+
+    def test_fee_type_bulk_assign_success(self):
+        ft1 = FeeType.objects.create(name='Lab Fee', academic_year=self.year)
+        ft2 = FeeType.objects.create(name='Books Fee', academic_year=self.year)
+        student2 = Student.objects.create(
+            name='Student Two', admission_number='2026002', section=self.section, academic_year=self.year
+        )
+
+        # GET the bulk assign page
+        res_get = self.client.get(reverse('fee_type_bulk_assign'))
+        self.assertEqual(res_get.status_code, 200)
+        self.assertContains(res_get, 'Lab Fee')
+        self.assertContains(res_get, 'Books Fee')
+
+        # POST bulk assign
+        res_post = self.client.post(reverse('fee_type_bulk_assign'), {
+            'fee_types': [ft1.id, ft2.id],
+            'sections': [self.section.id],
+            f'amount_{ft1.id}': '1500',
+            f'amount_{ft2.id}': '2500',
+        }, follow=True)
+
+        self.assertEqual(res_post.status_code, 200)
+        self.assertContains(res_post, 'Successfully updated 2 fee type(s) across 2 student(s)')
+
+        # Verify charges created
+        c1 = StudentFeeCharge.objects.get(student=self.student, fee_type=ft1)
+        self.assertEqual(c1.amount_assigned, Decimal('1500'))
+        c2 = StudentFeeCharge.objects.get(student=student2, fee_type=ft1)
+        self.assertEqual(c2.amount_assigned, Decimal('1500'))
+        c3 = StudentFeeCharge.objects.get(student=self.student, fee_type=ft2)
+        self.assertEqual(c3.amount_assigned, Decimal('2500'))
+        c4 = StudentFeeCharge.objects.get(student=student2, fee_type=ft2)
+        self.assertEqual(c4.amount_assigned, Decimal('2500'))
+
+    def test_fee_type_bulk_assign_no_selection(self):
+        ft = FeeType.objects.create(name='Sports Fee', academic_year=self.year)
+
+        # No fee types selected
+        res1 = self.client.post(reverse('fee_type_bulk_assign'), {
+            'sections': [self.section.id],
+        }, follow=True)
+        self.assertEqual(res1.status_code, 200)
+        self.assertContains(res1, 'Please select at least one fee type')
+
+        # No sections selected
+        res2 = self.client.post(reverse('fee_type_bulk_assign'), {
+            'fee_types': [ft.id],
+            f'amount_{ft.id}': '1000',
+        }, follow=True)
+        self.assertEqual(res2.status_code, 200)
+        self.assertContains(res2, 'Please select at least one section')
+
+        # Neither selected
+        res3 = self.client.post(reverse('fee_type_bulk_assign'), {}, follow=True)
+        self.assertEqual(res3.status_code, 200)
+        self.assertContains(res3, 'Please select at least one fee type and at least one section')
+
+        # Ensure no charge was created
+        self.assertFalse(StudentFeeCharge.objects.filter(fee_type=ft).exists())
+
+    def test_fee_type_bulk_assign_negative_amount(self):
+        ft = FeeType.objects.create(name='Library Fee', academic_year=self.year)
+
+        res = self.client.post(reverse('fee_type_bulk_assign'), {
+            'fee_types': [ft.id],
+            'sections': [self.section.id],
+            f'amount_{ft.id}': '-500',
+        }, follow=True)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'cannot be negative')
+        self.assertFalse(StudentFeeCharge.objects.filter(fee_type=ft).exists())
+
+    def test_fee_type_bulk_assign_skipped_when_already_paid_more(self):
+        ft = FeeType.objects.create(name='Transport Fee', academic_year=self.year)
+        student2 = Student.objects.create(
+            name='Student PaidLess', admission_number='2026003', section=self.section, academic_year=self.year
+        )
+
+        # self.student has charge of 5000 and already paid 3000
+        charge1 = StudentFeeCharge.objects.create(student=self.student, fee_type=ft, amount_assigned=5000)
+        FeePayment.objects.create(
+            fee_charge=charge1, amount=3000, payment_date=timezone.localdate(), receipt_number='RCP_BLK_SKIP'
+        )
+
+        # student2 has charge of 5000 and paid 1000
+        charge2 = StudentFeeCharge.objects.create(student=student2, fee_type=ft, amount_assigned=5000)
+        FeePayment.objects.create(
+            fee_charge=charge2, amount=1000, payment_date=timezone.localdate(), receipt_number='RCP_BLK_OK'
+        )
+
+        # New bulk assign amount is 2000 (lower than self.student's 3000, but higher than student2's 1000)
+        res = self.client.post(reverse('fee_type_bulk_assign'), {
+            'fee_types': [ft.id],
+            'sections': [self.section.id],
+            f'amount_{ft.id}': '2000',
+        }, follow=True)
+
+        self.assertEqual(res.status_code, 200)
+        # self.student must NOT be changed: remains 5000
+        charge1.refresh_from_db()
+        self.assertEqual(charge1.amount_assigned, Decimal('5000'))
+
+        # student2 CAN be updated to 2000
+        charge2.refresh_from_db()
+        self.assertEqual(charge2.amount_assigned, Decimal('2000'))
+
+        # Check warning and success messages
+        self.assertContains(res, 'Skipped 1 student charge')
+        self.assertContains(res, self.student.name)
+        self.assertContains(res, 'Successfully updated 1 fee type(s) across 1 student(s)')
 
 
 

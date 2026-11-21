@@ -57,12 +57,8 @@ class UserForm(forms.ModelForm):
 class GroupForm(forms.ModelForm):
     class Meta:
         model = Group
-        fields = ['name', 'code', 'academic_year']
+        fields = ['name', 'code']
         widgets = {f: forms.TextInput(attrs={'class': 'form-control'}) for f in ['name', 'code']}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.fields['academic_year'].widget.attrs['class'] = 'form-select'
 
 
 class SectionForm(forms.ModelForm):

@@ -385,7 +385,6 @@ def group_list(request):
             defaults={
                 'name': dg['name'],
                 'subjects_text': dg['subjects_text'],
-                'academic_year': active_year
             }
         )
         if grp_created:

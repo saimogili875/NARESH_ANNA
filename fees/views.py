@@ -91,6 +91,126 @@ def fee_type_manage(request):
 
 
 @admin_accounts_required
+def fee_type_bulk_assign(request):
+    active_year = AcademicYear.objects.filter(is_active=True).first()
+    academic_years = AcademicYear.objects.all().order_by('-start_date')
+
+    ay_id = request.GET.get('academic_year') or request.POST.get('academic_year')
+    if ay_id:
+        selected_year = AcademicYear.objects.filter(pk=ay_id).first()
+    else:
+        selected_year = active_year or academic_years.first()
+
+    if not selected_year:
+        messages.error(request, "No active academic year found.")
+        return redirect('fee_type_manage')
+
+    from accounts.models import Section
+    sections = Section.objects.select_related('group').all().order_by('group__name', 'year', 'name')
+    fee_types = FeeType.objects.filter(academic_year=selected_year).order_by('name')
+
+    if request.method == 'POST':
+        fee_type_ids = request.POST.getlist('fee_types')
+        section_ids = request.POST.getlist('sections')
+
+        # 1. Validate selection
+        if not fee_type_ids or not section_ids:
+            if not fee_type_ids and not section_ids:
+                messages.error(request, 'Please select at least one fee type and at least one section.')
+            elif not fee_type_ids:
+                messages.error(request, 'Please select at least one fee type.')
+            else:
+                messages.error(request, 'Please select at least one section.')
+            return redirect(f"{request.path}?academic_year={selected_year.id}")
+
+        selected_fee_types = list(FeeType.objects.filter(id__in=fee_type_ids, academic_year=selected_year))
+        if not selected_fee_types:
+            messages.error(request, 'No valid fee types selected.')
+            return redirect(f"{request.path}?academic_year={selected_year.id}")
+
+        # 2. Validate amounts: non-negative, valid numbers, every checked fee type has an amount
+        fee_type_amounts = {}
+        for ft in selected_fee_types:
+            amount_str = request.POST.get(f'amount_{ft.id}') or request.POST.get(f'amounts[{ft.id}]') or ''
+            amount_str = str(amount_str).strip()
+            if not amount_str:
+                messages.error(request, f"Please enter an amount for checked fee type '{ft.name}'.")
+                return redirect(f"{request.path}?academic_year={selected_year.id}")
+
+            try:
+                amt = Decimal(amount_str)
+            except (InvalidOperation, TypeError, ValueError):
+                messages.error(request, f"Please enter a valid numeric fee amount for '{ft.name}'.")
+                return redirect(f"{request.path}?academic_year={selected_year.id}")
+
+            if amt < 0:
+                messages.error(request, f"Fee amount for '{ft.name}' cannot be negative.")
+                return redirect(f"{request.path}?academic_year={selected_year.id}")
+
+            fee_type_amounts[ft.id] = amt
+
+        students = list(Student.objects.filter(is_active=True, section_id__in=section_ids).select_related('section'))
+        if not students:
+            messages.warning(request, 'No active students found in the selected sections.')
+            return redirect('fee_type_manage')
+
+        from django.db import transaction
+        updated_students = set()
+        updated_fee_types = set()
+        skipped_students = []
+
+        with transaction.atomic():
+            charges_map = {
+                (c.student_id, c.fee_type_id): c
+                for c in StudentFeeCharge.objects.filter(
+                    student__in=students, fee_type__in=selected_fee_types
+                ).prefetch_related('payments')
+            }
+
+            for ft in selected_fee_types:
+                new_amt = fee_type_amounts[ft.id]
+                for student in students:
+                    charge = charges_map.get((student.id, ft.id))
+                    if charge:
+                        paid = charge.total_paid
+                        if new_amt < paid:
+                            skipped_students.append(f"{student.name} ({ft.name}: paid ₹{paid:.0f})")
+                            continue
+                        charge.amount_assigned = new_amt
+                        charge.save()
+                        updated_students.add(student.id)
+                        updated_fee_types.add(ft.id)
+                    else:
+                        StudentFeeCharge.objects.create(
+                            student=student,
+                            fee_type=ft,
+                            amount_assigned=new_amt,
+                        )
+                        updated_students.add(student.id)
+                        updated_fee_types.add(ft.id)
+
+        if updated_students:
+            messages.success(
+                request,
+                f"Successfully updated {len(updated_fee_types)} fee type(s) across {len(updated_students)} student(s)."
+            )
+        if skipped_students:
+            messages.warning(
+                request,
+                f"Skipped {len(skipped_students)} student charge(s) where amount already paid exceeds new fee: {', '.join(skipped_students)}."
+            )
+
+        return redirect('fee_type_manage')
+
+    return render(request, 'fees/bulk_assign_types.html', {
+        'selected_year': selected_year,
+        'academic_years': academic_years,
+        'fee_types': fee_types,
+        'sections': sections,
+    })
+
+
+@admin_accounts_required
 def fee_type_edit(request, pk):
     fee_type = get_object_or_404(FeeType, pk=pk)
 
