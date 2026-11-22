@@ -34,9 +34,12 @@ def reports_home(request):
     active_year = AcademicYear.objects.filter(is_active=True).first()
 
     total_students = Student.objects.filter(is_active=True).count()
-    total_fees = StudentFee.objects.aggregate(t=Sum('total_fee'))['t'] or 0
+    from fees.models import StudentFeeCharge
+    total_tuition = StudentFee.objects.aggregate(t=Sum('total_fee'))['t'] or 0
+    total_other = StudentFeeCharge.objects.aggregate(t=Sum('amount_assigned'))['t'] or 0
+    total_fees = total_tuition + total_other
     total_paid = FeePayment.objects.aggregate(t=Sum('amount'))['t'] or 0
-    total_pending = total_fees - total_paid
+    total_pending = max(0, total_fees - total_paid)
 
     # Use explicit date range instead of __month/__year filter
     month_start = today.replace(day=1)

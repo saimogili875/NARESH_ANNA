@@ -302,12 +302,15 @@ def dashboard(request):
     # Cache fee totals
     fee_totals = cache.get('dashboard_fee_totals')
     if fee_totals is None:
-        t_fees = StudentFee.objects.aggregate(t=Sum('total_fee'))['t'] or 0
+        from fees.models import StudentFeeCharge
+        t_tuition = StudentFee.objects.aggregate(t=Sum('total_fee'))['t'] or 0
+        t_other = StudentFeeCharge.objects.aggregate(t=Sum('amount_assigned'))['t'] or 0
+        t_fees = t_tuition + t_other
         t_paid = FeePayment.objects.aggregate(t=Sum('amount'))['t'] or 0
         fee_totals = {
             'total_fees': t_fees,
             'total_paid': t_paid,
-            'pending_fees': t_fees - t_paid,
+            'pending_fees': max(0, t_fees - t_paid),
         }
         cache.set('dashboard_fee_totals', fee_totals, 300)
 

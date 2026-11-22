@@ -78,7 +78,10 @@ def fee_type_manage(request):
         ft.total_pending = ft.total_assigned - ft.total_paid
 
     # Calculate overall Tuition Fee stats
-    tuition_fees = StudentFee.objects.all().prefetch_related('payments')
+    if ay_filter:
+        tuition_fees = StudentFee.objects.filter(academic_year_id=ay_filter).prefetch_related('payments')
+    else:
+        tuition_fees = StudentFee.objects.all().prefetch_related('payments')
     tuition_stats = {
         'name': 'Tuition Fee (Core Fee)',
         'total_assigned': sum(sf.total_fee for sf in tuition_fees),
@@ -1143,8 +1146,9 @@ def receipt_send_whatsapp(request, pk, payment_id):
     if not media_url.startswith(('http://', 'https://')):
         media_url = f"{settings.SITE_BASE_URL.rstrip('/')}{media_url}"
 
+    parent_name = (student.father_name or student.mother_name or 'Parent').strip() or 'Parent'
     caption = (
-        f"Hi {student.father_name}, this is the fee receipt for {student.name} "
+        f"Hi {parent_name}, this is the fee receipt for {student.name} "
         f"(Receipt No: {payment.receipt_number}, Amount: Rs. {payment.amount}). "
         f"- Sri NRI Junior College"
     )

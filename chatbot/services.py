@@ -220,10 +220,12 @@ def get_college_live_context(user=None, query_text=""):
         is_privileged = user and (getattr(user, 'is_admin', lambda: False)() or getattr(user, 'is_superuser', False))
         if is_privileged:
             try:
-                from fees.models import StudentFee, FeePayment
-                total_expected = StudentFee.objects.aggregate(total=Sum('total_fee'))['total'] or 0
+                from fees.models import StudentFee, FeePayment, StudentFeeCharge
+                total_tuition = StudentFee.objects.aggregate(total=Sum('total_fee'))['total'] or 0
+                total_other = StudentFeeCharge.objects.aggregate(total=Sum('amount_assigned'))['total'] or 0
+                total_expected = total_tuition + total_other
                 total_collected = FeePayment.objects.aggregate(total=Sum('amount'))['total'] or 0
-                pending = total_expected - total_collected
+                pending = max(0, total_expected - total_collected)
                 context_lines.append(f"Fee Overview: Total Expected ₹{total_expected:,.0f}, Collected ₹{total_collected:,.0f}, Pending ₹{pending:,.0f}")
             except Exception:
                 pass

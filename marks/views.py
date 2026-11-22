@@ -969,9 +969,23 @@ def student_marks_export_pdf(request, student_id):
 
     active_year = student.academic_year or AcademicYear.objects.filter(is_active=True).first()
     student_fee = StudentFee.objects.filter(student=student, academic_year=active_year).first()
-    tot_assigned = float(student_fee.total_fee) if student_fee else 0.0
-    tot_paid = float(student_fee.total_paid) if student_fee else 0.0
-    tot_pending = float(student_fee.total_pending) if student_fee else 0.0
+    if not student_fee or student_fee.total_fee == 0:
+        fallback_fee = StudentFee.objects.filter(student=student, total_fee__gt=0).order_by('-academic_year__start_date', '-id').first()
+        if fallback_fee:
+            student_fee = fallback_fee
+
+    from fees.models import StudentFeeCharge
+    other_charges = list(StudentFeeCharge.objects.filter(student=student).select_related('fee_type').prefetch_related('payments'))
+
+    tuition_assigned = float(student_fee.total_fee) if student_fee else 0.0
+    tuition_paid = float(student_fee.total_paid) if student_fee else 0.0
+
+    other_assigned = sum((float(c.amount_assigned) for c in other_charges), 0.0)
+    other_paid = sum((float(c.total_paid) for c in other_charges), 0.0)
+
+    tot_assigned = tuition_assigned + other_assigned
+    tot_paid = tuition_paid + other_paid
+    tot_pending = max(0.0, tot_assigned - tot_paid)
 
     fee_data = {
         'payments': list(fee_payments),
