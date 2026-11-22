@@ -42,22 +42,35 @@
     <span>Attendance already saved for <strong>{{ selected_section }}</strong> on <strong>{{ selected_date }}</strong>. Changes are not allowed.</span>
   </div>
 
+  <!-- Search Bar -->
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body p-2 px-3">
+      <div class="position-relative d-flex align-items-center">
+        <i class="bi bi-search position-absolute text-muted fs-5 ps-3" style="pointer-events: none; z-index: 5;"></i>
+        <input type="text"
+               class="form-control form-control-lg student-search-input"
+               placeholder="Search by name or admission no..."
+               data-search-input
+               data-search-table="#lockedAttendanceTable"
+               autocomplete="off">
+        <button class="btn btn-link text-muted position-absolute end-0 pe-3 text-decoration-none d-none"
+                type="button"
+                data-search-clear
+                title="Clear search"
+                style="z-index: 5; box-shadow: none;">
+          <i class="bi bi-x-circle-fill fs-5"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center py-3 flex-wrap gap-2">
       <div>
         <span class="fw-bold">{{ selected_section }} — {{ selected_date }}</span>
         <span class="text-muted small ms-2">{{ students|length }} students</span>
       </div>
-      <div class="d-flex align-items-center gap-2">
-        <span class="text-muted small text-nowrap" data-search-counter>Showing {{ students|length }} of {{ students|length }} students</span>
-        <div class="input-group input-group-sm" style="width: 260px;">
-          <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-          <input type="text" class="form-control border-start-0 border-end-0 ps-0" placeholder="Search by name or admission no..." data-search-input data-search-table="#lockedAttendanceTable" autocomplete="off">
-          <button class="btn btn-outline-secondary border-start-0 d-none" type="button" data-search-clear title="Clear search">
-            <i class="bi bi-x-lg"></i>
-          </button>
-        </div>
-      </div>
+      <span class="text-muted small text-nowrap" data-search-counter>Showing {{ students|length }} of {{ students|length }} students</span>
     </div>
     <div class="card-body p-0">
       <table class="table table-hover mb-0" id="lockedAttendanceTable">
@@ -195,22 +208,35 @@
 
   {% else %}
   <!-- ========== EDITABLE FORM ========== -->
+  <!-- Search Bar -->
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body p-2 px-3">
+      <div class="position-relative d-flex align-items-center">
+        <i class="bi bi-search position-absolute text-muted fs-5 ps-3" style="pointer-events: none; z-index: 5;"></i>
+        <input type="text"
+               class="form-control form-control-lg student-search-input"
+               placeholder="Search by name or admission no..."
+               data-search-input
+               data-search-table="#editableAttendanceTable"
+               autocomplete="off">
+        <button class="btn btn-link text-muted position-absolute end-0 pe-3 text-decoration-none d-none"
+                type="button"
+                data-search-clear
+                title="Clear search"
+                style="z-index: 5; box-shadow: none;">
+          <i class="bi bi-x-circle-fill fs-5"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div class="card border-0 shadow-sm">
     <div class="card-header bg-white d-flex justify-content-between align-items-center py-3 flex-wrap gap-2">
       <div>
         <span class="fw-bold">{{ selected_section }} — {{ selected_date }}</span>
         <span class="text-muted small ms-2">{{ students|length }} students</span>
       </div>
-      <div class="d-flex align-items-center gap-2">
-        <span class="text-muted small text-nowrap" data-search-counter>Showing {{ students|length }} of {{ students|length }} students</span>
-        <div class="input-group input-group-sm" style="width: 260px;">
-          <span class="input-group-text bg-white border-end-0 text-muted"><i class="bi bi-search"></i></span>
-          <input type="text" class="form-control border-start-0 border-end-0 ps-0" placeholder="Search by name or admission no..." data-search-input data-search-table="#editableAttendanceTable" autocomplete="off">
-          <button class="btn btn-outline-secondary border-start-0 d-none" type="button" data-search-clear title="Clear search">
-            <i class="bi bi-x-lg"></i>
-          </button>
-        </div>
-      </div>
+      <span class="text-muted small text-nowrap" data-search-counter>Showing {{ students|length }} of {{ students|length }} students</span>
     </div>
     <div class="card-body p-0">
       <form method="post" action="{% url 'attendance_mark' %}" id="attForm">

@@ -1321,3 +1321,72 @@ def attendance_classifier(request):
         'criteria_summary': criteria_summary,
     })
 
+
+@all_roles_required
+def attendance_detail(request, pk):
+    section = get_object_or_404(Section.objects.select_related('group', 'academic_year'), pk=pk)
+    date_str = request.GET.get('date', '')
+    selected_date = parse_date_input(date_str, default=timezone.localdate())
+
+    students = section.students.filter(is_active=True).order_by('name')
+    att_records = {
+        att.student_id: att
+        for att in Attendance.objects.filter(section=section, date=selected_date)
+    }
+
+    total_students = students.count()
+    present_count = sum(1 for s in students if att_records.get(s.id) and att_records[s.id].status == 'P')
+    absent_count = sum(1 for s in students if att_records.get(s.id) and att_records[s.id].status == 'A')
+    unmarked_count = total_students - (present_count + absent_count)
+    marked_total = present_count + absent_count
+    attd_pct = round((present_count / marked_total * 100), 1) if marked_total > 0 else 0.0
+
+    student_rows = []
+    absent_students = []
+    for s in students:
+        att = att_records.get(s.id)
+        status_val = att.status if att else None
+        row = {
+            'student': s,
+            'attendance': att,
+            'status': status_val,
+        }
+        student_rows.append(row)
+        if status_val == 'A':
+            absent_students.append(row)
+
+    # Recent session dates with counts
+    recent_dates_raw = (
+        Attendance.objects.filter(section=section)
+        .values('date')
+        .distinct()
+        .order_by('-date')[:15]
+    )
+    recent_sessions = []
+    for d in recent_dates_raw:
+        dt = d['date']
+        day_att = Attendance.objects.filter(section=section, date=dt)
+        p_cnt = day_att.filter(status='P').count()
+        a_cnt = day_att.filter(status='A').count()
+        tot = p_cnt + a_cnt
+        pct = round((p_cnt / tot * 100), 1) if tot > 0 else 0.0
+        recent_sessions.append({
+            'date': dt,
+            'present': p_cnt,
+            'absent': a_cnt,
+            'pct': pct,
+        })
+
+    return render(request, 'attendance/detail.html', {
+        'section': section,
+        'selected_date': selected_date,
+        'total_students': total_students,
+        'present_count': present_count,
+        'absent_count': absent_count,
+        'unmarked_count': unmarked_count,
+        'attd_pct': attd_pct,
+        'student_rows': student_rows,
+        'absent_students': absent_students,
+        'recent_sessions': recent_sessions,
+    })
+

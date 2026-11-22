@@ -94,7 +94,14 @@ def axes_admin_whitelist(request, credentials=None):
 
 def landing_view(request):
     """Public Entrance / Landing Page for Sri NRI Junior College."""
-    return render(request, 'landing.html')
+    founding_year = 2010
+    current_year = timezone.now().year
+    years_since_founding = current_year - founding_year
+    return render(request, 'landing.html', {
+        'founding_year': founding_year,
+        'current_year': current_year,
+        'years_since_founding': years_since_founding,
+    })
 
 
 def login_view(request):
@@ -613,6 +620,39 @@ def section_edit(request, pk):
         messages.success(request, 'Section updated.')
         return redirect('group_list')
     return render(request, 'accounts/section_form.html', {'form': form, 'title': 'Edit Section'})
+
+
+@all_roles_required
+def section_detail(request, pk):
+    section = get_object_or_404(Section.objects.select_related('group', 'academic_year'), pk=pk)
+
+    students = section.students.filter(is_active=True).order_by('name')
+    total_students = students.count()
+
+    faculty_list = section.faculty_members.select_related('user').all()
+
+    # Today's attendance for this class
+    from attendance.models import Attendance
+    today = timezone.localdate()
+    today_records = {
+        att.student_id: att for att in Attendance.objects.filter(section=section, date=today)
+    }
+    today_pres = sum(1 for s in students if today_records.get(s.id) and today_records[s.id].status == 'P')
+    today_abs = sum(1 for s in students if today_records.get(s.id) and today_records[s.id].status == 'A')
+    today_unmarked = total_students - (today_pres + today_abs)
+    today_attd_pct = round((today_pres / (today_pres + today_abs) * 100), 1) if (today_pres + today_abs) > 0 else 0.0
+
+    return render(request, 'accounts/section_detail.html', {
+        'section': section,
+        'students': students,
+        'total_students': total_students,
+        'faculty_list': faculty_list,
+        'today': today,
+        'today_pres': today_pres,
+        'today_abs': today_abs,
+        'today_unmarked': today_unmarked,
+        'today_attd_pct': today_attd_pct,
+    })
 
 @admin_required
 @require_POST

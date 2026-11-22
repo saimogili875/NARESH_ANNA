@@ -285,13 +285,48 @@ def student_inline_bulk_save(request):
 
 @all_roles_required
 def student_profile(request, pk):
+    from decimal import Decimal
     from marks.views import get_subjects_for_exam, get_subject_max_marks
 
     allowed_sections = _get_faculty_sections(request.user)
-    student = get_object_or_404(Student.objects.filter(section__in=allowed_sections), pk=pk)
+    if request.user.is_superuser or getattr(request.user, 'role', None) in ['admin', 'accounts']:
+        base_qs = Student.objects.all()
+    else:
+        base_qs = Student.objects.filter(section__in=allowed_sections)
+
+    # Look up by admission_number (roll number) first, then fallback to database pk
+    student = base_qs.filter(admission_number=str(pk)).first()
+    if not student:
+        student = get_object_or_404(base_qs, pk=pk)
+
     attendance = student.attendance_records.all().order_by('-date')
-    marks = student.marks.select_related('exam').order_by('-exam__date')
-    fees = student.fees.prefetch_related('payments').first()
+    marks = student.marks.select_related('exam', 'subject').order_by('-exam__date')
+    active_year = student.academic_year or AcademicYear.objects.filter(is_active=True).first()
+    fees = student.fees.filter(academic_year=active_year).prefetch_related('payments').first()
+    if not fees:
+        fees = student.fees.filter(total_fee__gt=0).prefetch_related('payments').order_by('-academic_year__start_date', '-id').first()
+    if not fees:
+        fees = student.fees.prefetch_related('payments').order_by('-academic_year__start_date', '-id').first()
+
+    from fees.models import FeePayment, StudentFeeCharge
+    other_charges = list(StudentFeeCharge.objects.filter(student=student).select_related('fee_type').prefetch_related('payments'))
+
+    tuition_total = fees.total_fee if fees else Decimal('0')
+    tuition_paid = fees.total_paid if fees else Decimal('0')
+    tuition_pending = fees.total_pending if fees else Decimal('0')
+
+    other_total = sum((c.amount_assigned for c in other_charges), Decimal('0'))
+    other_paid = sum((c.total_paid for c in other_charges), Decimal('0'))
+    other_pending = sum((c.total_pending for c in other_charges), Decimal('0'))
+
+    overall_total = tuition_total + other_total
+    overall_paid = tuition_paid + other_paid
+    overall_pending = tuition_pending + other_pending
+    overall_pct = round((overall_paid / overall_total * 100), 1) if overall_total > 0 else 0.0
+
+    fee_payments = list(FeePayment.objects.filter(
+        Q(student_fee__student=student) | Q(fee_charge__student=student)
+    ).select_related('fee_charge__fee_type').order_by('-payment_date', '-id'))
 
     # Monthly Attendance Breakdown
     monthly_attendance = {}
@@ -343,24 +378,32 @@ def student_profile(request, pk):
     exams_map = {}
     for m in marks:
         entry = exams_map.setdefault(m.exam_id, {'exam': m.exam, 'marks': {}})
-        entry['marks'][m.subject] = m
+        entry['marks'][m.subject_id] = m
 
     exam_rows = []
     for entry in sorted(exams_map.values(), key=lambda e: e['exam'].date, reverse=True):
         exam = entry['exam']
         subjects = get_subjects_for_exam(exam)
         subject_max_marks = get_subject_max_marks(exam, subjects)
+
+        # Include any subjects that have marks for this student to prevent missing subjects in sums
+        exam_subjects = list(subjects)
+        existing_sub_ids = {s.id for s in exam_subjects}
+        for sub_id, mark_obj in entry['marks'].items():
+            if sub_id not in existing_sub_ids:
+                exam_subjects.append(mark_obj.subject)
+                existing_sub_ids.add(sub_id)
+
         row_marks = []
-        total_obtained = 0
+        total_obtained = Decimal('0')
         total_max = 0
-        for sub in subjects:
-            m = entry['marks'].get(sub)
+        for sub in exam_subjects:
+            m = entry['marks'].get(sub.id)
             max_val = subject_max_marks.get(sub, exam.max_marks)
             total_max += max_val
             if m:
-                is_abs = m.is_absent
-                if not is_abs and m.marks_obtained is not None:
-                    total_obtained += float(m.marks_obtained)
+                if not m.is_absent and m.marks_obtained is not None:
+                    total_obtained += m.marks_obtained
             row_marks.append({'subject': sub, 'mark': m, 'max': max_val})
         exam_rows.append({
             'exam': exam, 'subject_marks': row_marks,
@@ -376,6 +419,12 @@ def student_profile(request, pk):
         'marks': marks,
         'exam_rows': exam_rows,
         'fees': fees,
+        'other_charges': other_charges,
+        'overall_total': overall_total,
+        'overall_paid': overall_paid,
+        'overall_pending': overall_pending,
+        'overall_pct': overall_pct,
+        'fee_payments': fee_payments,
     })
 
 
@@ -627,7 +676,13 @@ def student_import_excel(request):
 @all_roles_required
 def student_photo(request, pk):
     allowed_sections = _get_faculty_sections(request.user)
-    student = get_object_or_404(Student.objects.filter(section__in=allowed_sections), pk=pk)
+    if request.user.is_superuser or getattr(request.user, 'role', None) in ['admin', 'accounts']:
+        base_qs = Student.objects.all()
+    else:
+        base_qs = Student.objects.filter(section__in=allowed_sections)
+    student = base_qs.filter(admission_number=str(pk)).first()
+    if not student:
+        student = get_object_or_404(base_qs, pk=pk)
     if not student.photo:
         return HttpResponse("Photo not found", status=404)
     try:

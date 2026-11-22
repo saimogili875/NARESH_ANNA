@@ -268,7 +268,7 @@
         <div class="d-flex flex-wrap gap-2 mb-3">
           {% for sec in gd.sections %}
           <div class="section-badge d-inline-flex align-items-center gap-2">
-            <span>{{ sec }}</span>
+            <a href="{% url 'section_detail' sec.pk %}" class="text-decoration-none fw-bold" style="color:inherit;" title="View Section Detail">{{ sec }}</a>
             <div class="d-inline-flex gap-1.5 ms-1 align-items-center">
               <a href="{% url 'section_edit' sec.pk %}" class="text-white-50 opacity-75 hover-gold" title="Edit Section" style="font-size: 0.75rem; text-decoration: none;">
                 <i class="bi bi-pencil"></i>

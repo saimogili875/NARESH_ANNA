@@ -1,0 +1,201 @@
+{% extends 'base.html' %}
+{% block title %}{{ faculty.name }} — Faculty Profile{% endblock %}
+{% block page_title %}Faculty Profile{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <!-- Left: Faculty Info -->
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body text-center py-4">
+        {% if faculty.photo %}
+        <img src="{{ faculty.photo.url }}" width="100" height="100" decoding="async"
+             style="border-radius:50%;object-fit:cover;border:3px solid var(--sf-primary);" class="mb-3">
+        {% else %}
+        <div style="width:100px;height:100px;border-radius:50%;background:#e2e8f0;display:flex;align-items:center;justify-content:center;margin:0 auto 1rem">
+          <i class="bi bi-person-badge" style="font-size:2.5rem;color:#64748b"></i>
+        </div>
+        {% endif %}
+        <h5 class="mb-1">{{ faculty.name }}</h5>
+        <div class="text-muted small mb-1">{{ faculty.subject }}</div>
+        <div class="mb-3">
+          {% if faculty.is_active %}
+            <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+          {% else %}
+            <span class="badge bg-secondary">Inactive</span>
+          {% endif %}
+        </div>
+        <div class="d-flex gap-2 justify-content-center flex-wrap">
+          {% if user.role == 'admin' %}
+          <a href="{% url 'faculty_edit' faculty.pk %}" class="btn btn-sm btn-primary"><i class="bi bi-pencil me-1"></i>Edit</a>
+          {% endif %}
+          <a href="{% url 'faculty_attendance' %}?faculty={{ faculty.pk }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-calendar-check me-1"></i>Attendance</a>
+          <a href="{% url 'faculty_list' %}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>All Staff</a>
+        </div>
+      </div>
+      <div class="card-body border-top pt-3">
+        <table class="table table-sm mb-0">
+          <tr><td class="text-muted small">Employee ID</td><td class="fw-500 font-monospace">{{ faculty.employee_id }}</td></tr>
+          <tr><td class="text-muted small">Username</td><td>{{ faculty.user.username }}</td></tr>
+          <tr><td class="text-muted small">Department</td><td>{{ faculty.subject }}</td></tr>
+          <tr><td class="text-muted small">Phone</td><td><a href="tel:{{ faculty.phone }}" class="text-decoration-none">{{ faculty.phone }}</a></td></tr>
+          <tr><td class="text-muted small">Email</td><td class="small">{{ faculty.email }}</td></tr>
+          <tr><td class="text-muted small">Date of Joining</td><td>{{ faculty.date_of_joining|date:"d M Y" }}</td></tr>
+          <tr><td class="text-muted small">Assigned Sections</td><td>{{ faculty.assigned_sections.count }}</td></tr>
+          <tr><td class="text-muted small">Assigned Subjects</td><td>{{ faculty.assigned_subjects.count }}</td></tr>
+          <tr><td class="text-muted small">Address</td><td class="small">{{ faculty.address|default:'-' }}</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Tabs -->
+  <div class="col-md-8">
+    <ul class="nav nav-tabs mb-3">
+      <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#classes">Assigned Classes</a></li>
+      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#attendance">Attendance</a></li>
+      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#subjects">Subjects</a></li>
+    </ul>
+
+    <div class="tab-content">
+      <!-- Assigned Classes / Sections -->
+      <div class="tab-pane active" id="classes">
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white py-3">
+            <span class="fw-bold small">Classes &amp; Sections ({{ sections_info|length }})</span>
+          </div>
+          <div class="card-body p-0">
+            <table class="table table-hover mb-0 align-middle">
+              <thead class="bg-light">
+                <tr>
+                  <th class="ps-3">Section</th>
+                  <th>Group</th>
+                  <th>Year</th>
+                  <th>Active Students</th>
+                  <th class="text-end pe-3">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for info in sections_info %}
+                <tr>
+                  <td class="ps-3 fw-bold">{{ info.section }}</td>
+                  <td><span class="badge bg-secondary-subtle text-secondary border">{{ info.section.group.name }}</span></td>
+                  <td>{{ info.section.get_year_display }}</td>
+                  <td><span class="badge bg-primary px-2.5 py-1">{{ info.student_count }} Students</span></td>
+                  <td class="text-end pe-3">
+                    <a href="{% url 'attendance_tap_section' info.section.pk %}" class="btn btn-xs btn-outline-primary" title="Tap Attendance">
+                      <i class="bi bi-calendar-check me-1"></i>Take Attendance
+                    </a>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-4">No sections assigned to this faculty member yet.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attendance Records -->
+      <div class="tab-pane" id="attendance">
+        <!-- Attendance Summary Cards -->
+        <div class="row g-2 mb-3">
+          <div class="col-6 col-sm-3">
+            <div class="p-2.5 rounded text-center bg-body-tertiary border">
+              <div class="fs-5 fw-bold text-primary">{{ attendance_summary.total_days }}</div>
+              <div class="small text-muted" style="font-size:0.75rem">Total Days</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <div class="p-2.5 rounded text-center bg-body-tertiary border">
+              <div class="fs-5 fw-bold text-success">{{ attendance_summary.total_pres }}</div>
+              <div class="small text-muted" style="font-size:0.75rem">Present Days</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <div class="p-2.5 rounded text-center bg-body-tertiary border">
+              <div class="fs-5 fw-bold text-danger">{{ attendance_summary.total_abs }}</div>
+              <div class="small text-muted" style="font-size:0.75rem">Absent Days</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <div class="p-2.5 rounded text-center bg-body-tertiary border">
+              <div class="fs-5 fw-bold text-warning-emphasis">{{ attendance_summary.attd_pct }}%</div>
+              <div class="small text-muted" style="font-size:0.75rem">Attendance %</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white py-3">
+            <span class="fw-bold small">Recent Attendance Log</span>
+          </div>
+          <div class="card-body p-0">
+            <table class="table table-sm table-hover mb-0 align-middle">
+              <thead class="bg-light">
+                <tr>
+                  <th class="ps-3">Date</th>
+                  <th>Day</th>
+                  <th>Status</th>
+                  <th>Remarks</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for a in att_records %}
+                <tr>
+                  <td class="ps-3 font-monospace small">{{ a.date|date:"d M Y" }}</td>
+                  <td class="small text-muted">{{ a.date|date:"D" }}</td>
+                  <td>
+                    {% if a.status == 'P' %}<span class="badge bg-success"><i class="bi bi-check-lg me-1"></i>Present</span>
+                    {% elif a.status == 'A' %}<span class="badge bg-danger"><i class="bi bi-x-lg me-1"></i>Absent</span>
+                    {% elif a.status == 'L' %}<span class="badge bg-warning text-dark"><i class="bi bi-clock me-1"></i>Leave</span>
+                    {% else %}<span class="badge bg-info text-dark">Holiday</span>{% endif %}
+                  </td>
+                  <td class="text-muted small">{{ a.remarks|default:'-' }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-center text-muted py-4">No attendance records found.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subjects -->
+      <div class="tab-pane" id="subjects">
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white py-3">
+            <span class="fw-bold small">Assigned Subjects for Marks Entry ({{ assigned_subjects|length }})</span>
+          </div>
+          <div class="card-body p-0">
+            <table class="table table-hover mb-0 align-middle">
+              <thead class="bg-light">
+                <tr>
+                  <th class="ps-3">#</th>
+                  <th>Subject Name</th>
+                  <th class="text-end pe-3">Marks Entry</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for s in assigned_subjects %}
+                <tr>
+                  <td class="ps-3 text-muted small">{{ forloop.counter }}</td>
+                  <td class="fw-bold text-primary">{{ s.name }}</td>
+                  <td class="text-end pe-3">
+                    <span class="badge bg-success-subtle text-success border border-success-subtle"><i class="bi bi-check-circle me-1"></i>Authorized</span>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="3" class="text-center text-muted py-4">No subjects assigned for marks entry.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

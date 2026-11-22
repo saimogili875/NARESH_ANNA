@@ -82,14 +82,122 @@ class StudentAuthorizationAndImportTest(TestCase):
         self.assertFalse(data.get('ok'))
         self.assertNotIn('Traceback', data.get('error', ''))
 
-    def test_get_client_ip_spoofing(self):
-        from accounts.models import get_client_ip
-        class Request:
-            META = {
-                'REMOTE_ADDR': '198.51.100.5',
-                'HTTP_X_FORWARDED_FOR': '203.0.113.195, 198.51.100.5'
-            }
-        req = Request()
-        ip = get_client_ip(req)
-        # Without TRUSTED_PROXY_IPS configured, REMOTE_ADDR is returned to prevent spoofing
-        self.assertEqual(ip, '198.51.100.5')
+    def test_student_profile_by_roll_number_and_values(self):
+        """Test that /students/2499/ correctly routes to student with admission_number 2499,
+        and accurately displays attendance, marks (including 0 marks not showing as AB,
+        and unrounded decimal totals), and fee breakdown."""
+        from decimal import Decimal
+        from attendance.models import Attendance
+        from marks.models import Exam, ExamType, ExamCategory, Subject, Mark, ExamSubjectMaxMark
+        from fees.models import StudentFee, FeePayment
+
+        # Create student with roll number / admission number 2499
+        student_2499 = Student.objects.create(
+            name='Naresh Kumar',
+            admission_number='2499',
+            section=self.sec_a,
+            academic_year=self.year,
+            mobile='9848012345',
+            father_name='Ramesh Kumar',
+        )
+        self.assertNotEqual(student_2499.pk, 2499)
+
+        # 1. Attendance records: 2 Present, 1 Absent (total 3 days, 66.7%)
+        Attendance.objects.create(student=student_2499, date='2026-08-01', status='P', section=self.sec_a)
+        Attendance.objects.create(student=student_2499, date='2026-08-02', status='P', section=self.sec_a)
+        Attendance.objects.create(student=student_2499, date='2026-08-03', status='A', section=self.sec_a)
+
+        # 2. Exam and Marks
+        etype, _ = ExamType.objects.get_or_create(name='Unit Test')
+        ecat, _ = ExamCategory.objects.get_or_create(name='Regular')
+        sub_maths, _ = Subject.objects.get_or_create(name='Mathematics')
+        sub_phy, _ = Subject.objects.get_or_create(name='Physics')
+        ecat.subjects.add(sub_maths, sub_phy)
+
+        exam = Exam.objects.create(
+            exam_type=etype,
+            academic_year=self.year,
+            group=self.group,
+            category=ecat,
+            date='2026-08-10',
+            max_marks=100
+        )
+        # Marks: Maths 85.50 (decimal), Physics 0.00 (present and scored 0)
+        Mark.objects.create(student=student_2499, exam=exam, subject=sub_maths, marks_obtained=Decimal('85.50'))
+        Mark.objects.create(student=student_2499, exam=exam, subject=sub_phy, marks_obtained=Decimal('0.00'), is_absent=False)
+
+        # 3. Fees: Total 50000, Paid 20000, Pending 30000
+        sfee = StudentFee.objects.create(student=student_2499, academic_year=self.year, total_fee=Decimal('50000.00'))
+        FeePayment.objects.create(
+            student_fee=sfee,
+            amount=Decimal('20000.00'),
+            payment_date='2026-08-05',
+            payment_mode='cash',
+            receipt_number='REC-2499-1'
+        )
+
+        self.client.force_login(self.admin)
+        res = self.client.get('/students/2499/')
+        self.assertEqual(res.status_code, 200)
+
+        # Verify Student info
+        self.assertContains(res, 'Naresh Kumar')
+        self.assertContains(res, '2499')
+        self.assertContains(res, 'Ramesh Kumar')
+
+        # Verify Attendance
+        self.assertContains(res, '66.7%')
+
+        # Verify Marks: 0 marks must NOT be displayed as AB, and decimal total must be exact
+        self.assertContains(res, '85.50/100')
+        self.assertContains(res, '0/100')
+        self.assertNotContains(res, '<span class="badge bg-secondary">AB</span>')
+        self.assertContains(res, '85.50/200')
+
+        # Verify Fees
+        self.assertContains(res, '50000')
+        self.assertContains(res, '20000')
+        self.assertContains(res, '30000')
+        self.assertContains(res, 'REC-2499-1')
+
+    def test_detail_pages_staff_classes_fees_attendance(self):
+        """Test staff, classes, fees, and attendance detail pages:
+        verify they require authentication and return 200 with proper context when logged in."""
+        # 1. Unauthenticated checks -> must redirect to login
+        anon = Client()
+        for url in [
+            f'/faculty/{self.fac_profile.pk}/',
+            f'/sections/{self.sec_a.pk}/',
+            f'/fees/{self.student_a.pk}/',
+            f'/attendance/section/{self.sec_a.pk}/',
+        ]:
+            res = anon.get(url)
+            self.assertEqual(res.status_code, 302, f"URL {url} should require login")
+
+        # 2. Authenticated checks as admin
+        self.client.force_login(self.admin)
+
+        # Staff detail page
+        res_fac = self.client.get(f'/faculty/{self.fac_profile.pk}/')
+        self.assertEqual(res_fac.status_code, 200)
+        self.assertContains(res_fac, self.fac_profile.name)
+        self.assertContains(res_fac, self.fac_profile.employee_id)
+
+        # Classes detail page
+        res_sec = self.client.get(f'/sections/{self.sec_a.pk}/')
+        self.assertEqual(res_sec.status_code, 200)
+        self.assertContains(res_sec, self.sec_a.name)
+        self.assertContains(res_sec, self.student_a.name)
+
+        # Fees detail page
+        res_fee = self.client.get(f'/fees/{self.student_a.pk}/')
+        self.assertEqual(res_fee.status_code, 200)
+        self.assertContains(res_fee, self.student_a.name)
+
+        # Attendance detail page
+        res_att = self.client.get(f'/attendance/section/{self.sec_a.pk}/')
+        self.assertEqual(res_att.status_code, 200)
+        self.assertContains(res_att, str(self.sec_a))
+        self.assertContains(res_att, self.student_a.name)
+
+

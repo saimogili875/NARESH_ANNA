@@ -268,6 +268,19 @@
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.18) !important;
   }
 
+  /* Student Search Input (Prominent Large Bar) */
+  .student-search-input {
+    height: 52px !important;
+    font-size: 1.05rem !important;
+    border-radius: 12px !important;
+    padding-left: 3.25rem !important;
+    padding-right: 3rem !important;
+  }
+  .student-search-input:focus {
+    border-color: var(--sf-accent) !important;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.2) !important;
+  }
+
   /* Alerts */
   .messages { position: fixed; top: 70px; right: 1.5rem; z-index: 9999; min-width: 320px; }
 
@@ -478,8 +491,11 @@
 
   {% if not user.is_faculty %}
   <div class="nav-label">Finance</div>
-  <a href="{% url 'fee_list' %}" class="nav-link {% if 'fee' in request.resolver_match.url_name %}active{% endif %}">
+  <a href="{% url 'fee_list' %}" class="nav-link {% if request.resolver_match.url_name == 'fee_list' %}active{% endif %}">
     <i class="bi bi-cash-stack"></i> Fees
+  </a>
+  <a href="{% url 'receipt_search' %}" class="nav-link {% if request.resolver_match.url_name == 'receipt_search' %}active{% endif %}">
+    <i class="bi bi-receipt"></i> Receipt Search
   </a>
 
   <div class="nav-label">Staff</div>

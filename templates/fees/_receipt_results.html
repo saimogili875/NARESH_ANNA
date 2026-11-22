@@ -1,0 +1,70 @@
+{% if results %}
+<div class="table-responsive">
+  <table class="table table-hover table-sm mb-0 align-middle">
+    <thead class="bg-light">
+      <tr>
+        <th>Receipt No</th>
+        <th>Student</th>
+        <th>Fee Head</th>
+        <th>Amount</th>
+        <th>Date</th>
+        <th>Mode</th>
+        <th class="text-end">Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in results %}
+      <tr>
+        <td class="fw-bold font-monospace text-primary">
+          {{ item.receipt_number }}
+        </td>
+        <td>
+          <div class="fw-500">{{ item.student_name }}</div>
+          <div class="small text-muted font-monospace">
+            {{ item.admission_number }}{% if item.section %} &bull; {{ item.section }}{% endif %}
+          </div>
+        </td>
+        <td>
+          {% if item.fee_head == 'Tuition' %}
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Tuition</span>
+          {% else %}
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ item.fee_head }}</span>
+          {% endif %}
+        </td>
+        <td class="fw-bold text-success font-monospace">
+          ₹{{ item.amount|floatformat:2 }}
+        </td>
+        <td class="small text-nowrap">
+          {{ item.payment_date|date:"d/m/Y" }}
+        </td>
+        <td>
+          <span class="badge bg-secondary-subtle text-secondary border text-uppercase" style="font-size: 0.7rem;">
+            {{ item.payment.get_payment_mode_display|default:item.payment_mode }}
+          </span>
+        </td>
+        <td class="text-end text-nowrap">
+          <div class="btn-group btn-group-sm">
+            <a href="{% url 'fee_detail' item.student_pk %}" class="btn btn-outline-secondary" title="View Student">
+              <i class="bi bi-person me-1"></i>View Student
+            </a>
+            <a href="{% url 'receipt_download' item.student_pk item.payment.pk %}" target="_blank" class="btn btn-outline-primary" title="Receipt PDF">
+              <i class="bi bi-file-earmark-pdf me-1"></i>Receipt PDF
+            </a>
+            {% if request.user.role == 'admin' or request.user.role == 'accounts' or request.user.is_superuser %}
+            <button type="button" class="btn btn-outline-success" title="Send WhatsApp" onclick="submitReceiptWA('{% url 'receipt_send_whatsapp' item.student_pk item.payment.pk %}', '{{ item.student_name|escapejs }}', '{{ item.receipt_number|escapejs }}')">
+              <i class="bi bi-whatsapp me-1"></i>Send WhatsApp
+            </button>
+            {% endif %}
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% elif q %}
+<div class="p-3 text-center text-muted">
+  <i class="bi bi-receipt fs-4 d-block mb-1 opacity-50"></i>
+  <span>No receipt found for '{{ q }}'</span>
+</div>
+{% endif %}

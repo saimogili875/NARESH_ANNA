@@ -34,9 +34,14 @@ def parse_flexible_date(date_str, fallback=None):
 def _get_scoped_student(user, pk):
     """Scope student lookup: Admin/Accounts see all students; faculty see only their assigned sections."""
     if user.is_superuser or getattr(user, 'role', None) in ['admin', 'accounts']:
-        return get_object_or_404(Student, pk=pk)
-    allowed_sections = _get_faculty_sections(user)
-    return get_object_or_404(Student, pk=pk, section__in=allowed_sections)
+        base_qs = Student.objects.all()
+    else:
+        allowed_sections = _get_faculty_sections(user)
+        base_qs = Student.objects.filter(section__in=allowed_sections)
+    student = base_qs.filter(admission_number=str(pk)).first()
+    if not student:
+        student = get_object_or_404(base_qs, pk=pk)
+    return student
 
 @admin_accounts_required
 def fee_type_manage(request):
@@ -480,8 +485,12 @@ def fee_list(request):
     if section_filter:
         students = students.filter(section_id=section_filter)
     if q:
+        matching_receipt_students = FeePayment.objects.filter(
+            receipt_number__icontains=q
+        ).values_list('student_fee__student_id', 'fee_charge__student_id')
+        receipt_student_ids = {s_id for pair in matching_receipt_students for s_id in pair if s_id}
         students = students.filter(
-            Q(name__icontains=q) | Q(admission_number__icontains=q)
+            Q(name__icontains=q) | Q(admission_number__icontains=q) | Q(pk__in=receipt_student_ids)
         )
     student_list = list(students)
     student_ids = [s.pk for s in student_list]
@@ -1505,4 +1514,69 @@ def fee_classifier(request):
         'results': results,
         'criteria_summary': criteria_summary,
     })
+
+
+@all_roles_required
+def receipt_search(request):
+    """
+    Search fee receipts by receipt number.
+    Supports live AJAX lookup and full-page results.
+    Faculty can only search receipts for students in their assigned sections.
+    """
+    q = request.GET.get('q', '').strip()
+    results = []
+
+    if q:
+        user = request.user
+        if user.is_superuser or getattr(user, 'role', None) in ['admin', 'accounts']:
+            payments_qs = FeePayment.objects.all()
+        else:
+            allowed_sections = _get_faculty_sections(user)
+            payments_qs = FeePayment.objects.filter(
+                Q(student_fee__student__section__in=allowed_sections) |
+                Q(fee_charge__student__section__in=allowed_sections)
+            )
+
+        qs = payments_qs.select_related(
+            'student_fee__student__section__group',
+            'fee_charge__student__section__group',
+            'fee_charge__fee_type',
+        ).filter(receipt_number__icontains=q).order_by('-payment_date', '-id')[:25]
+
+        for p in qs:
+            student = None
+            fee_head = "Tuition"
+            if p.student_fee_id and p.student_fee:
+                student = p.student_fee.student
+                fee_head = "Tuition"
+            elif p.fee_charge_id and p.fee_charge:
+                student = p.fee_charge.student
+                fee_head = p.fee_charge.fee_type.name if p.fee_charge.fee_type else "Fee"
+
+            if not student:
+                continue
+
+            results.append({
+                'payment': p,
+                'receipt_number': p.receipt_number,
+                'payment_date': p.payment_date,
+                'amount': p.amount,
+                'payment_mode': p.payment_mode,
+                'collected_by': p.collected_by,
+                'fee_head': fee_head,
+                'student': student,
+                'student_pk': student.pk,
+                'student_name': student.name,
+                'admission_number': student.admission_number,
+                'section': student.section,
+            })
+
+    context = {
+        'q': q,
+        'results': results,
+    }
+
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        return render(request, 'fees/_receipt_results.html', context)
+    return render(request, 'fees/receipt_search.html', context)
 

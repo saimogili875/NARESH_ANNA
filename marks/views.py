@@ -902,8 +902,14 @@ def student_marks_export_pdf(request, student_id):
     from attendance.models import Attendance
     from fees.models import StudentFee, FeePayment
 
-    allowed_sections = _get_faculty_sections(request.user)
-    student = get_object_or_404(Student.objects.filter(section__in=allowed_sections), pk=student_id)
+    if request.user.is_superuser or getattr(request.user, 'role', None) in ['admin', 'accounts']:
+        base_qs = Student.objects.all()
+    else:
+        allowed_sections = _get_faculty_sections(request.user)
+        base_qs = Student.objects.filter(section__in=allowed_sections)
+    student = base_qs.filter(admission_number=str(student_id)).first()
+    if not student:
+        student = get_object_or_404(base_qs, pk=student_id)
 
     marks = Mark.objects.filter(student=student).select_related('exam', 'exam__category', 'subject').order_by('-exam__date')
 

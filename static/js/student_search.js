@@ -24,9 +24,13 @@
       var rows = Array.from(tbody.querySelectorAll('tr:not([data-no-results])'));
       var total = rows.length;
 
-      var parentContainer = input.closest('.card-header') || input.closest('.card') || input.parentElement;
-      var counter = parentContainer ? parentContainer.querySelector('[data-search-counter]') : null;
-      var clearBtn = parentContainer ? parentContainer.querySelector('[data-search-clear]') : null;
+      var parentContainer = input.closest('.card') || input.closest('.card-header') || input.parentElement;
+      var clearBtn = (input.parentElement ? input.parentElement.querySelector('[data-search-clear]') : null) ||
+                     (parentContainer ? parentContainer.querySelector('[data-search-clear]') : null);
+
+      var counter = (table && table.closest('.card') ? table.closest('.card').querySelector('[data-search-counter]') : null) ||
+                    (parentContainer ? parentContainer.querySelector('[data-search-counter]') : null) ||
+                    document.querySelector('[data-search-counter][data-for="' + tableSelector + '"]');
 
       // Find or dynamically create "No matching students" row
       var noResultsRow = tbody.querySelector('tr[data-no-results]');

@@ -493,6 +493,163 @@ class FeeManagementFeaturesTest(TestCase):
         self.assertContains(res, self.student.name)
         self.assertContains(res, 'Successfully updated 1 fee type(s) across 1 student(s)')
 
+    def test_receipt_search_exact_and_partial_match(self):
+        # Tuition payment
+        sf = StudentFee.objects.create(student=self.student, academic_year=self.year, total_fee=50000)
+        p1 = FeePayment.objects.create(
+            student_fee=sf, amount=Decimal('12000'), payment_date=timezone.localdate(),
+            payment_mode='cash', receipt_number='RCP-TUIT-2026-001', collected_by='Cashier A'
+        )
+
+        # Other fee type payment
+        ft = FeeType.objects.create(name='Books Fee', academic_year=self.year)
+        charge = StudentFeeCharge.objects.create(student=self.student, fee_type=ft, amount_assigned=6000)
+        p2 = FeePayment.objects.create(
+            fee_charge=charge, amount=Decimal('3000'), payment_date=timezone.localdate(),
+            payment_mode='upi', receipt_number='RCP-BOOK-2026-002', collected_by='Admin'
+        )
+
+        url = reverse('receipt_search')
+
+        # 1. Exact match tuition
+        res = self.client.get(url, {'q': 'RCP-TUIT-2026-001'})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(res.context['results']), 1)
+        item = res.context['results'][0]
+        self.assertEqual(item['receipt_number'], 'RCP-TUIT-2026-001')
+        self.assertEqual(item['fee_head'], 'Tuition')
+        self.assertEqual(item['student_name'], self.student.name)
+        self.assertEqual(item['admission_number'], self.student.admission_number)
+
+        # 2. Partial match tuition
+        res_part = self.client.get(url, {'q': 'TUIT-2026'})
+        self.assertEqual(res_part.status_code, 200)
+        self.assertEqual(len(res_part.context['results']), 1)
+        self.assertEqual(res_part.context['results'][0]['receipt_number'], 'RCP-TUIT-2026-001')
+
+        # 3. Exact match other fee type
+        res_book = self.client.get(url, {'q': 'RCP-BOOK-2026-002'})
+        self.assertEqual(res_book.status_code, 200)
+        self.assertEqual(len(res_book.context['results']), 1)
+        item_book = res_book.context['results'][0]
+        self.assertEqual(item_book['receipt_number'], 'RCP-BOOK-2026-002')
+        self.assertEqual(item_book['fee_head'], 'Books Fee')
+
+        # 4. Partial match other fee type
+        res_book_part = self.client.get(url, {'q': 'BOOK'})
+        self.assertEqual(res_book_part.status_code, 200)
+        self.assertEqual(len(res_book_part.context['results']), 1)
+        self.assertEqual(res_book_part.context['results'][0]['receipt_number'], 'RCP-BOOK-2026-002')
+
+    def test_receipt_search_non_existent(self):
+        url = reverse('receipt_search')
+        res = self.client.get(url, {'q': 'RCP-NONEXISTENT-999'})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(res.context['results']), 0)
+        self.assertContains(res, "No receipt found for 'RCP-NONEXISTENT-999'")
+
+    def test_receipt_search_scoping_faculty_vs_admin_accounts(self):
+        from faculty.models import Faculty
+        section_b, _ = Section.objects.get_or_create(group=self.group, year='1', name='B', defaults={'academic_year': self.year})
+        student_b = Student.objects.create(name='Student B', admission_number='2026002', section=section_b, academic_year=self.year)
+
+        # Payment in self.section (Section A)
+        sf_a = StudentFee.objects.create(student=self.student, academic_year=self.year, total_fee=20000)
+        FeePayment.objects.create(student_fee=sf_a, amount=Decimal('5000'), payment_date=timezone.localdate(), receipt_number='RCP-SEC-A-111')
+
+        # Payment in section_b (Section B)
+        sf_b = StudentFee.objects.create(student=student_b, academic_year=self.year, total_fee=20000)
+        FeePayment.objects.create(student_fee=sf_b, amount=Decimal('5000'), payment_date=timezone.localdate(), receipt_number='RCP-SEC-B-999')
+
+        # Faculty assigned ONLY to self.section (Section A)
+        fac_user = User.objects.create_user(username='fac_receipt_user', password='password123', role='faculty')
+        fac_profile = Faculty.objects.create(
+            user=fac_user, employee_id='EMP_REC_01', name='Faculty Rec', subject='Physics',
+            phone='9876543211', date_of_joining=timezone.localdate()
+        )
+        fac_profile.assigned_sections.add(self.section)
+
+        fac_client = Client()
+        fac_client.force_login(fac_user)
+
+        # Faculty cannot see receipt outside their section -> empty results, HTTP 200
+        res_fac_denied = fac_client.get(reverse('receipt_search'), {'q': 'RCP-SEC-B-999'})
+        self.assertEqual(res_fac_denied.status_code, 200)
+        self.assertEqual(len(res_fac_denied.context['results']), 0)
+        self.assertContains(res_fac_denied, "No receipt found for 'RCP-SEC-B-999'")
+        self.assertNotContains(res_fac_denied, student_b.name)
+
+        # Faculty CAN see receipt in their assigned section
+        res_fac_allowed = fac_client.get(reverse('receipt_search'), {'q': 'RCP-SEC-A-111'})
+        self.assertEqual(res_fac_allowed.status_code, 200)
+        self.assertEqual(len(res_fac_allowed.context['results']), 1)
+        self.assertContains(res_fac_allowed, 'RCP-SEC-A-111')
+
+        # Admin user CAN see all receipts
+        res_admin = self.client.get(reverse('receipt_search'), {'q': 'RCP-SEC-B-999'})
+        self.assertEqual(res_admin.status_code, 200)
+        self.assertEqual(len(res_admin.context['results']), 1)
+        self.assertContains(res_admin, 'RCP-SEC-B-999')
+
+        # Accounts user CAN see all receipts
+        acc_user = User.objects.create_user(username='acc_receipt_user', password='password123', role='accounts')
+        acc_client = Client()
+        acc_client.force_login(acc_user)
+        res_acc = acc_client.get(reverse('receipt_search'), {'q': 'RCP-SEC-B-999'})
+        self.assertEqual(res_acc.status_code, 200)
+        self.assertEqual(len(res_acc.context['results']), 1)
+        self.assertContains(res_acc, 'RCP-SEC-B-999')
+
+    def test_receipt_search_unauthenticated_redirects(self):
+        anon_client = Client()
+        res = anon_client.get(reverse('receipt_search') + '?q=RCP123')
+        self.assertEqual(res.status_code, 302)
+        self.assertIn('/login/', res['Location'])
+
+    def test_receipt_search_ajax_vs_normal_template(self):
+        sf = StudentFee.objects.create(student=self.student, academic_year=self.year, total_fee=20000)
+        FeePayment.objects.create(student_fee=sf, amount=Decimal('5000'), payment_date=timezone.localdate(), receipt_number='RCP-AJAX-001')
+
+        url = reverse('receipt_search')
+
+        # Normal request renders full page
+        res_normal = self.client.get(url, {'q': 'RCP-AJAX-001'})
+        self.assertEqual(res_normal.status_code, 200)
+        self.assertTemplateUsed(res_normal, 'fees/receipt_search.html')
+        self.assertTemplateUsed(res_normal, 'fees/_receipt_results.html')
+
+        # AJAX request renders only partial
+        res_ajax = self.client.get(url, {'q': 'RCP-AJAX-001'}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        self.assertEqual(res_ajax.status_code, 200)
+        self.assertTemplateUsed(res_ajax, 'fees/_receipt_results.html')
+        self.assertTemplateNotUsed(res_ajax, 'fees/receipt_search.html')
+
+    def test_receipt_search_query_count_constant(self):
+        sf = StudentFee.objects.create(student=self.student, academic_year=self.year, total_fee=100000)
+        ft = FeeType.objects.create(name='Lab Fee', academic_year=self.year)
+        charge = StudentFeeCharge.objects.create(student=self.student, fee_type=ft, amount_assigned=50000)
+
+        # Create 22 matching payments (some tuition, some fee charges)
+        for i in range(1, 12):
+            FeePayment.objects.create(
+                student_fee=sf, amount=Decimal('1000'), payment_date=timezone.localdate(),
+                payment_mode='cash', receipt_number=f'RCP-CONST-T-{i:02d}'
+            )
+        for i in range(1, 12):
+            FeePayment.objects.create(
+                fee_charge=charge, amount=Decimal('1500'), payment_date=timezone.localdate(),
+                payment_mode='upi', receipt_number=f'RCP-CONST-C-{i:02d}'
+            )
+
+        # Query count with 22 payments stays constant (session + user + 1 single joined query)
+        with self.assertNumQueries(3):
+            res = self.client.get(reverse('receipt_search') + '?q=RCP-CONST-')
+            self.assertEqual(res.status_code, 200)
+            self.assertEqual(len(res.context['results']), 22)
+            # Render response to ensure template evaluation causes no extra queries
+            _ = res.content
+
+
 
 
 

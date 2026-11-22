@@ -1,0 +1,226 @@
+{% extends 'base.html' %}
+{% block title %}Attendance — {{ section }}{% endblock %}
+{% block page_title %}Attendance Detail{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <!-- Left: Section Attendance Overview -->
+  <div class="col-md-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body text-center py-4">
+        <div style="width:80px;height:80px;border-radius:16px;background:var(--sf-success);color:#fff;display:flex;align-items:center;justify-content:center;margin:0 auto 1rem;font-size:2rem;">
+          <i class="bi bi-calendar2-check"></i>
+        </div>
+        <h5 class="mb-1">{{ section }}</h5>
+        <div class="text-muted small mb-2">{{ section.group.name }} &bull; {{ section.get_year_display }}</div>
+        
+        <!-- Date Switcher Form -->
+        <form method="get" class="mb-3 d-flex justify-content-center align-items-center gap-1">
+          <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" class="form-control form-control-sm text-center" style="max-width:160px;" onchange="this.form.submit()">
+          <button type="submit" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-clockwise"></i></button>
+        </form>
+
+        <div class="d-flex gap-2 justify-content-center flex-wrap">
+          <a href="{% url 'attendance_tap_section' section.pk %}" class="btn btn-sm btn-primary">
+            <i class="bi bi-ui-checks me-1"></i>Take Attendance
+          </a>
+          <a href="{% url 'section_detail' section.pk %}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-people me-1"></i>Class Roster
+          </a>
+          <a href="{% url 'attendance_list' %}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1"></i>Back
+          </a>
+        </div>
+      </div>
+      <div class="card-body border-top pt-3">
+        <table class="table table-sm mb-0">
+          <tr><td class="text-muted small">Selected Date</td><td class="fw-500 font-monospace">{{ selected_date|date:"d M Y" }}</td></tr>
+          <tr><td class="text-muted small">Total Strength</td><td>{{ total_students }} students</td></tr>
+          <tr><td class="text-muted small">Present Today</td><td class="text-success fw-bold">{{ present_count }}</td></tr>
+          <tr><td class="text-muted small">Absent Today</td><td class="text-danger fw-bold">{{ absent_count }}</td></tr>
+          <tr><td class="text-muted small">Unmarked</td><td class="text-muted">{{ unmarked_count }}</td></tr>
+          <tr><td class="text-muted small">Attendance Rate</td><td class="fw-bold text-primary">{{ attd_pct }}%</td></tr>
+          <tr><td class="text-muted small">Academic Year</td><td>{{ section.academic_year|default:'-' }}</td></tr>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Tabs -->
+  <div class="col-md-8">
+    <ul class="nav nav-tabs mb-3">
+      <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#roster">Attendance Roster</a></li>
+      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#absentees">Absentees ({{ absent_students|length }})</a></li>
+      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#history">Recent Sessions</a></li>
+    </ul>
+
+    <div class="tab-content">
+      <!-- Attendance Roster -->
+      <div class="tab-pane active" id="roster">
+        <!-- Summary Cards -->
+        <div class="row g-2 mb-3">
+          <div class="col-6 col-sm-3">
+            <div class="p-2.5 rounded text-center bg-body-tertiary border">
+              <div class="fs-5 fw-bold text-primary">{{ total_students }}</div>
+              <div class="small text-muted" style="font-size:0.75rem">Total Strength</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <div class="p-2.5 rounded text-center bg-body-tertiary border">
+              <div class="fs-5 fw-bold text-success">{{ present_count }}</div>
+              <div class="small text-muted" style="font-size:0.75rem">Present</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <div class="p-2.5 rounded text-center bg-body-tertiary border">
+              <div class="fs-5 fw-bold text-danger">{{ absent_count }}</div>
+              <div class="small text-muted" style="font-size:0.75rem">Absent</div>
+            </div>
+          </div>
+          <div class="col-6 col-sm-3">
+            <div class="p-2.5 rounded text-center bg-body-tertiary border">
+              <div class="fs-5 fw-bold text-warning-emphasis">{{ attd_pct }}%</div>
+              <div class="small text-muted" style="font-size:0.75rem">Attendance %</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+            <span class="fw-bold small">Attendance on {{ selected_date|date:"d M Y" }}</span>
+            <a href="{% url 'attendance_tap_section' section.pk %}" class="btn btn-xs btn-primary">
+              <i class="bi bi-pencil me-1"></i>Modify / Tap Attendance
+            </a>
+          </div>
+          <div class="card-body p-0">
+            <table class="table table-hover mb-0 align-middle">
+              <thead class="bg-light">
+                <tr>
+                  <th class="ps-3">Admission No</th>
+                  <th>Student Name</th>
+                  <th>Status</th>
+                  <th>Remarks</th>
+                  <th class="text-end pe-3">Profile</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in student_rows %}
+                <tr>
+                  <td class="ps-3 font-monospace small fw-bold">{{ row.student.admission_number }}</td>
+                  <td class="fw-500">{{ row.student.name }}</td>
+                  <td>
+                    {% if row.status == 'P' %}
+                      <span class="badge bg-success"><i class="bi bi-check-lg me-1"></i>Present</span>
+                    {% elif row.status == 'A' %}
+                      <span class="badge bg-danger"><i class="bi bi-x-lg me-1"></i>Absent</span>
+                    {% else %}
+                      <span class="badge bg-secondary-subtle text-muted border">Unmarked</span>
+                    {% endif %}
+                  </td>
+                  <td class="small text-muted">{{ row.attendance.remarks|default:'—' }}</td>
+                  <td class="text-end pe-3">
+                    <a href="{% url 'student_profile' row.student.pk %}" class="btn btn-xs btn-outline-primary" title="Student Profile">
+                      <i class="bi bi-eye"></i>
+                    </a>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-4">No students in this section.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Absentees -->
+      <div class="tab-pane" id="absentees">
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+            <span class="fw-bold small text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Absentees List ({{ absent_students|length }})</span>
+            {% if absent_students %}
+            <form method="post" action="{% url 'attendance_send_section_absent' %}" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="section_id" value="{{ section.pk }}">
+              <input type="hidden" name="date" value="{{ selected_date|date:'Y-m-d' }}">
+              <button type="submit" class="btn btn-xs btn-outline-success">
+                <i class="bi bi-whatsapp me-1"></i>Send WhatsApp Alerts
+              </button>
+            </form>
+            {% endif %}
+          </div>
+          <div class="card-body p-0">
+            <table class="table table-hover mb-0 align-middle">
+              <thead class="bg-light">
+                <tr>
+                  <th class="ps-3">Admission No</th>
+                  <th>Student Name</th>
+                  <th>Parent Mobile</th>
+                  <th>Remarks</th>
+                  <th class="text-end pe-3">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in absent_students %}
+                <tr>
+                  <td class="ps-3 font-monospace small fw-bold">{{ row.student.admission_number }}</td>
+                  <td class="fw-500">{{ row.student.name }}</td>
+                  <td class="small"><a href="tel:{{ row.student.mobile }}" class="text-decoration-none">{{ row.student.mobile }}</a></td>
+                  <td class="small text-muted">{{ row.attendance.remarks|default:'Unexcused' }}</td>
+                  <td class="text-end pe-3">
+                    <a href="{% url 'student_profile' row.student.pk %}" class="btn btn-xs btn-outline-primary">
+                      <i class="bi bi-eye me-1"></i>Profile
+                    </a>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-4">No absentees on {{ selected_date|date:"d M Y" }}! 100% present.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- History / Recent Sessions -->
+      <div class="tab-pane" id="history">
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white py-3">
+            <span class="fw-bold small">Recent Attendance Sessions</span>
+          </div>
+          <div class="card-body p-0">
+            <table class="table table-hover mb-0 align-middle">
+              <thead class="bg-light">
+                <tr>
+                  <th class="ps-3">Date</th>
+                  <th>Present</th>
+                  <th>Absent</th>
+                  <th>Attendance %</th>
+                  <th class="text-end pe-3">View Day</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for s in recent_sessions %}
+                <tr>
+                  <td class="ps-3 font-monospace small fw-bold">{{ s.date|date:"d M Y (D)" }}</td>
+                  <td><span class="badge bg-success-subtle text-success border border-success-subtle">{{ s.present }} Present</span></td>
+                  <td><span class="badge bg-danger-subtle text-danger border border-danger-subtle">{{ s.absent }} Absent</span></td>
+                  <td><span class="badge bg-primary px-2.5 py-1">{{ s.pct }}%</span></td>
+                  <td class="text-end pe-3">
+                    <a href="?date={{ s.date|date:'Y-m-d' }}" class="btn btn-xs btn-outline-secondary">
+                      <i class="bi bi-eye me-1"></i>View Session
+                    </a>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-center text-muted py-4">No recent attendance sessions logged for this section.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

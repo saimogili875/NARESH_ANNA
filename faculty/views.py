@@ -212,3 +212,46 @@ def faculty_attendance(request):
         'today': today,
     })
 
+
+@all_roles_required
+def faculty_detail(request, pk):
+    faculty = get_object_or_404(
+        Faculty.objects.select_related('user').prefetch_related('assigned_sections__group', 'assigned_subjects'),
+        pk=pk
+    )
+
+    # Attendance summary
+    att_records = faculty.attendance.all().order_by('-date')
+    total_days = att_records.count()
+    total_pres = att_records.filter(status='P').count()
+    total_abs = att_records.filter(status='A').count()
+    total_leave = att_records.filter(status='L').count()
+    attd_pct = round((total_pres / total_days * 100), 1) if total_days > 0 else 0.0
+
+    attendance_summary = {
+        'total_days': total_days,
+        'total_pres': total_pres,
+        'total_abs': total_abs,
+        'total_leave': total_leave,
+        'attd_pct': attd_pct,
+    }
+
+    # Assigned sections with active student counts
+    sections_info = []
+    for sec in faculty.assigned_sections.all():
+        student_count = sec.students.filter(is_active=True).count()
+        sections_info.append({
+            'section': sec,
+            'student_count': student_count,
+        })
+
+    assigned_subjects = list(faculty.assigned_subjects.all().order_by('name'))
+
+    return render(request, 'faculty/detail.html', {
+        'faculty': faculty,
+        'attendance_summary': attendance_summary,
+        'att_records': att_records[:60],
+        'sections_info': sections_info,
+        'assigned_subjects': assigned_subjects,
+    })
+

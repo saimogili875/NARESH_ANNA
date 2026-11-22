@@ -15,6 +15,8 @@ urlpatterns = [
     path('groups/<int:pk>/edit/', views.group_edit, name='group_edit'),
     path('groups/<int:pk>/delete/', views.group_delete, name='group_delete'),
     path('sections/add/', views.section_add, name='section_add'),
+    path('sections/<int:pk>/', views.section_detail, name='section_detail'),
+    path('classes/<int:pk>/', views.section_detail, name='class_detail'),
     path('sections/<int:pk>/edit/', views.section_edit, name='section_edit'),
     path('sections/<int:pk>/delete/', views.section_delete, name='section_delete'),
 

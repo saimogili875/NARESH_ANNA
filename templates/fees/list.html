@@ -50,11 +50,43 @@
   </div>
 </div>
 
+<!-- Search by Receipt No. -->
+<div class="card border-0 shadow-sm mb-3 position-relative" id="receiptSearchCard">
+  <div class="card-body py-2 px-3">
+    <form method="get" action="{% url 'receipt_search' %}" id="receiptSearchForm">
+      <div class="row g-2 align-items-center">
+        <div class="col-auto">
+          <span class="fw-bold small text-muted"><i class="bi bi-receipt me-1 text-primary"></i>Search by Receipt No.:</span>
+        </div>
+        <div class="col-md-6 col-lg-5 position-relative">
+          <div class="input-group input-group-sm">
+            <span class="input-group-text bg-transparent text-muted"><i class="bi bi-receipt"></i></span>
+            <input type="text"
+                   id="receiptSearchInput"
+                   name="q"
+                   class="form-control form-control-sm"
+                   placeholder="Enter receipt number (e.g. 1024)…"
+                   autocomplete="off">
+            <button type="submit" class="btn btn-primary btn-sm">Search</button>
+          </div>
+        </div>
+        <div class="col-auto text-muted small d-none d-md-inline">
+          Live lookup by receipt number across tuition & custom fees
+        </div>
+      </div>
+    </form>
+    <!-- Live Results Panel / Dropdown -->
+    <div id="receiptResultsPanel" class="mt-2 border rounded shadow-sm p-2 d-none" style="background: var(--sf-card); max-height: 420px; overflow-y: auto;">
+      <div id="receiptResultsContent"></div>
+    </div>
+  </div>
+</div>
+
 <div class="card border-0 shadow-sm mb-3">
   <div class="card-body py-2">
     <form method="get" class="row g-2 align-items-center">
       <div class="col-md-3">
-        <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search student name or adm no...">
+        <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search name, adm no, or receipt no...">
       </div>
       <div class="col-md-2">
         <select name="section" class="form-select form-select-sm">
@@ -87,7 +119,8 @@
         <a href="{% url 'fee_list' %}" class="btn btn-outline-secondary btn-sm">Clear</a>
       </div>
       <div class="col-auto ms-auto d-flex gap-2 flex-wrap">
-        <a href="{% url 'fee_classifier' %}" class="btn btn-primary btn-sm"><i class="bi bi-funnel-fill me-1"></i> Fee Classifier</a>
+        <a href="{% url 'receipt_search' %}" class="btn btn-primary btn-sm"><i class="bi bi-receipt me-1"></i> Receipt Wise Search</a>
+        <a href="{% url 'fee_classifier' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-funnel-fill me-1"></i> Fee Classifier</a>
         <a href="{% url 'fee_set_bulk' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-people-fill"></i> Bulk Assign Tuition</a>
         <a href="{% url 'fee_type_manage' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-gear"></i> Manage Fee Types</a>
         <a href="{% url 'fee_export' %}?fmt=pdf&section={{ section_filter }}&fee_type={{ fee_type_filter }}&status={{ status_filter }}&q={{ q }}" class="btn btn-danger btn-sm"><i class="bi bi-file-earmark-pdf"></i> Export PDF</a>
@@ -138,6 +171,10 @@
   </div>
 </div>
 
+<form id="receiptWaPostForm" method="POST" style="display:none;">
+  {% csrf_token %}
+</form>
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
   function loadFeeTable() {
@@ -154,6 +191,67 @@ document.addEventListener('DOMContentLoaded', function() {
       .catch(() => {});
   }
   loadFeeTable();
+
+  // Receipt Live Search
+  const receiptInput = document.getElementById('receiptSearchInput');
+  const receiptPanel = document.getElementById('receiptResultsPanel');
+  const receiptContent = document.getElementById('receiptResultsContent');
+  if (receiptInput && receiptPanel && receiptContent) {
+    let debounceTimer = null;
+
+    receiptInput.addEventListener('input', function() {
+      clearTimeout(debounceTimer);
+      const query = this.value.trim();
+      if (!query) {
+        receiptPanel.classList.add('d-none');
+        receiptContent.innerHTML = '';
+        return;
+      }
+
+      receiptPanel.classList.remove('d-none');
+      receiptContent.innerHTML = '<div class="p-3 text-center text-muted small"><span class="spinner-border spinner-border-sm me-2"></span>Searching…</div>';
+
+      debounceTimer = setTimeout(function() {
+        fetch('{% url "receipt_search" %}?q=' + encodeURIComponent(query), {
+          headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(function(res) {
+          if (!res.ok) throw new Error('Search request failed');
+          return res.text();
+        })
+        .then(function(html) {
+          receiptContent.innerHTML = html;
+        })
+        .catch(function() {
+          receiptContent.innerHTML = '<div class="p-3 text-center text-danger small"><i class="bi bi-exclamation-triangle me-1"></i>Unable to load receipt results.</div>';
+        });
+      }, 300);
+    });
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        receiptPanel.classList.add('d-none');
+      }
+    });
+
+    document.addEventListener('click', function(e) {
+      const card = document.getElementById('receiptSearchCard');
+      if (card && !card.contains(e.target)) {
+        receiptPanel.classList.add('d-none');
+      }
+    });
+  }
 });
+
+function submitReceiptWA(url, studentName, receiptNo) {
+  if (!confirm('Send WhatsApp receipt #' + receiptNo + ' to ' + studentName + '?')) {
+    return;
+  }
+  const form = document.getElementById('receiptWaPostForm');
+  if (form) {
+    form.action = url;
+    form.submit();
+  }
+}
 </script>
 {% endblock %}
