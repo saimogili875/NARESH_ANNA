@@ -1,4 +1,5 @@
 from decimal import Decimal
+from datetime import date
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
@@ -648,6 +649,209 @@ class FeeManagementFeaturesTest(TestCase):
             self.assertEqual(len(res.context['results']), 22)
             # Render response to ensure template evaluation causes no extra queries
             _ = res.content
+
+
+class SplitPaymentTests(TestCase):
+    def setUp(self):
+        self.year = AcademicYear.objects.create(name='2026-27', is_active=True, start_date=date(2026, 6, 1), end_date=date(2027, 4, 30))
+        self.group = Group.objects.create(name='MPC')
+        self.section = Section.objects.create(name='MPC-1A', group=self.group, year='1st Year')
+        self.student = Student.objects.create(
+            name='Ravi Kumar', admission_number='ADM100',
+            section=self.section, mobile='9876543210', date_of_admission=timezone.localdate()
+        )
+        self.admin = User.objects.create_user('admin_split', 'adm_split@test.com', 'pass123', role='admin')
+        self.student_fee = StudentFee.objects.create(student=self.student, academic_year=self.year, total_fee=Decimal('20000.00'))
+        self.client.login(username='admin_split', password='pass123')
+
+    def test_split_payment_collect(self):
+        url = reverse('fee_collect', args=[self.student.pk])
+        res = self.client.post(url, {
+            'fee_head': 'tuition',
+            'online_amount': '3000.00',
+            'offline_amount': '2000.00',
+            'payment_mode': 'upi',
+            'online_reference': 'UPI-REF-9988',
+            'payment_date': str(timezone.localdate()),
+            'remarks': 'Split test',
+        })
+        self.assertEqual(res.status_code, 302)
+        payment = FeePayment.objects.get(student_fee=self.student_fee)
+        self.assertEqual(payment.amount, Decimal('5000.00'))
+        self.assertEqual(payment.online_amount, Decimal('3000.00'))
+        self.assertEqual(payment.offline_amount, Decimal('2000.00'))
+        self.assertEqual(payment.online_reference, 'UPI-REF-9988')
+        self.assertEqual(payment.payment_mode, 'upi')
+        self.assertEqual(payment.split_display, 'Online ₹3000 + Offline ₹2000')
+
+        self.student_fee.refresh_from_db()
+        self.assertEqual(self.student_fee.total_paid, Decimal('5000.00'))
+        self.assertEqual(self.student_fee.total_pending, Decimal('15000.00'))
+
+    def test_negative_amounts_rejected(self):
+        url = reverse('fee_collect', args=[self.student.pk])
+        res = self.client.post(url, {
+            'fee_head': 'tuition',
+            'online_amount': '-500',
+            'offline_amount': '2000',
+            'payment_mode': 'upi',
+            'payment_date': str(timezone.localdate()),
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertFalse(FeePayment.objects.filter(student_fee=self.student_fee).exists())
+
+    def test_online_without_valid_mode_rejected(self):
+        url = reverse('fee_collect', args=[self.student.pk])
+        res = self.client.post(url, {
+            'fee_head': 'tuition',
+            'online_amount': '3000',
+            'offline_amount': '2000',
+            'payment_mode': 'cash',
+            'payment_date': str(timezone.localdate()),
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertFalse(FeePayment.objects.filter(student_fee=self.student_fee).exists())
+
+    def test_payment_edit_split(self):
+        p = FeePayment.objects.create(
+            student_fee=self.student_fee,
+            amount=Decimal('5000.00'),
+            online_amount=Decimal('3000.00'),
+            online_reference='REF-OLD',
+            payment_mode='upi',
+            payment_date=timezone.localdate(),
+            receipt_number='RCP-EDIT-SPLIT',
+        )
+        url = reverse('payment_edit', args=[self.student.pk, p.pk])
+        res = self.client.post(url, {
+            'receipt_number': 'RCP-EDIT-SPLIT',
+            'online_amount': '4000.00',
+            'offline_amount': '1000.00',
+            'payment_mode': 'neft',
+            'online_reference': 'NEFT-NEW-77',
+            'payment_date': str(timezone.localdate()),
+            'remarks': 'Updated split',
+        })
+        self.assertEqual(res.status_code, 302)
+        p.refresh_from_db()
+        self.assertEqual(p.amount, Decimal('5000.00'))
+        self.assertEqual(p.online_amount, Decimal('4000.00'))
+        self.assertEqual(p.offline_amount, Decimal('1000.00'))
+        self.assertEqual(p.payment_mode, 'neft')
+        self.assertEqual(p.online_reference, 'NEFT-NEW-77')
+
+    def test_payment_adjust_stays_offline(self):
+        url = reverse('payment_adjust', args=[self.student.pk])
+        res = self.client.post(url, {
+            'fee_head': 'tuition',
+            'amount': '1000.00',
+            'payment_date': str(timezone.localdate()),
+            'remarks': 'Adjustment test',
+        })
+        self.assertEqual(res.status_code, 302)
+        p = FeePayment.objects.filter(student_fee=self.student_fee, amount=Decimal('1000.00')).first()
+        self.assertIsNotNone(p)
+        self.assertEqual(p.online_amount, Decimal('0.00'))
+        self.assertEqual(p.offline_amount, Decimal('1000.00'))
+
+    def test_backward_compatibility_amount_only(self):
+        url = reverse('fee_collect', args=[self.student.pk])
+        # Old test pattern posting amount and payment_mode='upi'
+        res_upi = self.client.post(url, {
+            'fee_head': 'tuition',
+            'amount': '2500',
+            'payment_mode': 'upi',
+            'payment_date': str(timezone.localdate()),
+        })
+        self.assertEqual(res_upi.status_code, 302)
+        p_upi = FeePayment.objects.get(amount=Decimal('2500.00'))
+        self.assertEqual(p_upi.online_amount, Decimal('2500.00'))
+        self.assertEqual(p_upi.offline_amount, Decimal('0.00'))
+
+        # Old test pattern posting amount and payment_mode='cash'
+        res_cash = self.client.post(url, {
+            'fee_head': 'tuition',
+            'amount': '1500',
+            'payment_mode': 'cash',
+            'payment_date': str(timezone.localdate()),
+        })
+        self.assertEqual(res_cash.status_code, 302)
+        p_cash = FeePayment.objects.get(amount=Decimal('1500.00'))
+        self.assertEqual(p_cash.online_amount, Decimal('0.00'))
+        self.assertEqual(p_cash.offline_amount, Decimal('1500.00'))
+
+    def test_receipt_pdf_renders_both_amounts(self):
+        from fees.receipt_pdf import generate_receipt_pdf
+        payment = FeePayment.objects.create(
+            student_fee=self.student_fee,
+            amount=Decimal('5000.00'),
+            online_amount=Decimal('3000.00'),
+            online_reference='UTR998877',
+            payment_mode='upi',
+            payment_date=timezone.localdate(),
+            receipt_number='RCP-PDF-SPLIT-1',
+        )
+        pdf_bytes = generate_receipt_pdf(payment)
+        self.assertTrue(len(pdf_bytes) > 1000)
+        self.assertTrue(pdf_bytes.startswith(b'%PDF'))
+
+    def test_migration_split_logic(self):
+        import importlib
+        mig = importlib.import_module('fees.migrations.0004_feepayment_split_payments')
+        populate_split_amounts = mig.populate_split_amounts
+        reverse_split_amounts = mig.reverse_split_amounts
+        from django.apps import apps
+        
+        # Test forward migration function
+        p_upi = FeePayment.objects.create(
+            student_fee=self.student_fee, amount=Decimal('2000.00'),
+            payment_mode='upi', payment_date=timezone.localdate(), receipt_number='RCP-MIG-1'
+        )
+        p_cash = FeePayment.objects.create(
+            student_fee=self.student_fee, amount=Decimal('1000.00'),
+            payment_mode='cash', payment_date=timezone.localdate(), receipt_number='RCP-MIG-2'
+        )
+        populate_split_amounts(apps, None)
+        p_upi.refresh_from_db()
+        p_cash.refresh_from_db()
+        self.assertEqual(p_upi.online_amount, Decimal('2000.00'))
+        self.assertEqual(p_cash.online_amount, Decimal('0.00'))
+
+        # Test reverse migration function
+        reverse_split_amounts(apps, None)
+        p_upi.refresh_from_db()
+        self.assertEqual(p_upi.payment_mode, 'upi')
+
+    def test_dashboard_and_reports_split_aggregation(self):
+        FeePayment.objects.create(
+            student_fee=self.student_fee,
+            amount=Decimal('5000.00'),
+            online_amount=Decimal('3000.00'),
+            payment_mode='upi',
+            payment_date=timezone.localdate(),
+            receipt_number='RCP-DASH-1',
+        )
+        FeePayment.objects.create(
+            student_fee=self.student_fee,
+            amount=Decimal('2000.00'),
+            online_amount=Decimal('0.00'),
+            payment_mode='cash',
+            payment_date=timezone.localdate(),
+            receipt_number='RCP-DASH-2',
+        )
+
+        res_dash = self.client.get(reverse('dashboard'))
+        self.assertEqual(res_dash.status_code, 200)
+        self.assertEqual(res_dash.context['today_fee_collection'], Decimal('7000.00'))
+        self.assertEqual(res_dash.context['today_fee_online'], Decimal('3000.00'))
+        self.assertEqual(res_dash.context['today_fee_offline'], Decimal('4000.00'))
+
+        res_rep = self.client.get(reverse('reports_home'))
+        self.assertEqual(res_rep.status_code, 200)
+        self.assertEqual(res_rep.context['total_paid'], Decimal('7000.00'))
+        self.assertEqual(res_rep.context['total_paid_online'], Decimal('3000.00'))
+        self.assertEqual(res_rep.context['total_paid_offline'], Decimal('4000.00'))
+
 
 
 

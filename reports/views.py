@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.shortcuts import render
 from accounts.decorators import admin_accounts_required
 from django.db.models import Sum, Count
@@ -26,7 +27,7 @@ def reports_home(request):
     except ValueError:
         selected_date = today
 
-    cache_key = f'reports_home_{selected_date.isoformat()}'
+    cache_key = f'reports_home_v2_{selected_date.isoformat()}'
     cached = cache.get(cache_key)
     if cached is not None:
         return render(request, 'reports/home.html', cached)
@@ -35,21 +36,34 @@ def reports_home(request):
 
     total_students = Student.objects.filter(is_active=True).count()
     from fees.models import StudentFeeCharge
-    total_tuition = StudentFee.objects.aggregate(t=Sum('total_fee'))['t'] or 0
-    total_other = StudentFeeCharge.objects.aggregate(t=Sum('amount_assigned'))['t'] or 0
+    total_tuition = StudentFee.objects.aggregate(t=Sum('total_fee'))['t'] or Decimal('0.00')
+    total_other = StudentFeeCharge.objects.aggregate(t=Sum('amount_assigned'))['t'] or Decimal('0.00')
     total_fees = total_tuition + total_other
-    total_paid = FeePayment.objects.aggregate(t=Sum('amount'))['t'] or 0
-    total_pending = max(0, total_fees - total_paid)
+
+    paid_agg = FeePayment.objects.aggregate(
+        t=Sum('amount'),
+        o=Sum('online_amount'),
+    )
+    total_paid = paid_agg['t'] or Decimal('0.00')
+    total_paid_online = paid_agg['o'] or Decimal('0.00')
+    total_paid_offline = total_paid - total_paid_online
+    total_pending = max(Decimal('0.00'), total_fees - total_paid)
 
     # Use explicit date range instead of __month/__year filter
     month_start = today.replace(day=1)
     last_day = monthrange(today.year, today.month)[1]
     month_end = today.replace(day=last_day)
 
-    month_payments = FeePayment.objects.filter(
+    month_agg = FeePayment.objects.filter(
         payment_date__gte=month_start,
         payment_date__lte=month_end,
-    ).aggregate(t=Sum('amount'))['t'] or 0
+    ).aggregate(
+        t=Sum('amount'),
+        o=Sum('online_amount'),
+    )
+    month_payments = month_agg['t'] or Decimal('0.00')
+    month_payments_online = month_agg['o'] or Decimal('0.00')
+    month_payments_offline = month_payments - month_payments_online
 
     # --- Section-wise attendance (single-query approach) ---
     sections = Section.objects.select_related('group').order_by('group__name', 'year', 'name')
@@ -112,8 +126,12 @@ def reports_home(request):
         'total_students': total_students,
         'total_fees': total_fees,
         'total_paid': total_paid,
+        'total_paid_online': total_paid_online,
+        'total_paid_offline': total_paid_offline,
         'total_pending': total_pending,
         'month_payments': month_payments,
+        'month_payments_online': month_payments_online,
+        'month_payments_offline': month_payments_offline,
         'section_attendance': section_attendance,
         'group_summary': group_summary,
         'total_present': total_present,

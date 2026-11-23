@@ -293,8 +293,27 @@
                   <td class="small text-muted">{{ forloop.counter }}</td>
                   <td class="small font-monospace">{{ p.receipt_number }}</td>
                   <td class="small">{{ p.fee_charge.fee_type.name|default:'Tuition' }}</td>
-                  <td class="text-success fw-500">₹{{ p.amount|floatformat:0 }}</td>
-                  <td class="small">{{ p.get_payment_mode_display }}</td>
+                  <td class="text-success fw-500">
+                    {% if p.amount < 0 %}
+                      -₹{{ p.amount|stringformat:"s"|slice:"1:" }}
+                    {% else %}
+                      Online ₹{{ p.online_amount|floatformat:0 }} + Offline ₹{{ p.offline_amount|floatformat:0 }} = Total ₹{{ p.amount|floatformat:0 }}
+                    {% endif %}
+                  </td>
+                  <td class="small">
+                    {% if p.amount < 0 %}
+                      Adjustment
+                    {% elif p.online_amount > 0 and p.offline_amount > 0 %}
+                      Split ({{ p.get_payment_mode_display }} + Cash)
+                    {% elif p.online_amount > 0 %}
+                      Online ({{ p.get_payment_mode_display }})
+                    {% else %}
+                      Offline (Cash)
+                    {% endif %}
+                    {% if p.online_reference %}
+                      <span class="text-muted font-monospace" style="font-size:0.75rem;">({{ p.online_reference }})</span>
+                    {% endif %}
+                  </td>
                   <td class="small text-muted">{{ p.payment_date|date:"d M Y" }}</td>
                 </tr>
                 {% empty %}

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.db import models
 from students.models import Student
 from accounts.models import AcademicYear
@@ -53,6 +54,8 @@ class FeePayment(models.Model):
     fee_charge = models.ForeignKey('StudentFeeCharge', on_delete=models.CASCADE, null=True, blank=True, related_name='payments')
     
     amount = models.DecimalField(max_digits=10, decimal_places=2)
+    online_amount = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    online_reference = models.CharField(max_length=50, blank=True, default='')
     payment_date = models.DateField()           # Admin/Accounts can set this manually
     payment_mode = models.CharField(max_length=10, choices=PAYMENT_MODES, default='cash')
     receipt_number = models.CharField(max_length=30, unique=True)   # Admin can set custom
@@ -60,6 +63,23 @@ class FeePayment(models.Model):
     remarks = models.CharField(max_length=200, blank=True)
     idempotency_key = models.CharField(max_length=64, unique=True, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def offline_amount(self):
+        amt = self.amount or Decimal('0.00')
+        online = self.online_amount or Decimal('0.00')
+        return amt - online
+
+    @property
+    def split_display(self):
+        amt = self.amount or Decimal('0.00')
+        online = self.online_amount or Decimal('0.00')
+        offline = self.offline_amount
+        if amt < 0:
+            return f"Adjustment ₹{abs(amt):.0f}"
+        online_str = f"{online:.0f}" if online == int(online) else f"{online:.2f}"
+        offline_str = f"{offline:.0f}" if offline == int(offline) else f"{offline:.2f}"
+        return f"Online ₹{online_str} + Offline ₹{offline_str}"
 
     def __str__(self):
         if self.student_fee:

@@ -70,6 +70,7 @@
       <div>
         <div class="value">₹{{ today_fee_collection|floatformat:0 }}</div>
         <div class="label">Today Fee Collection</div>
+        <div class="small text-muted" style="font-size: 0.72rem;">Online ₹{{ today_fee_online|floatformat:0 }} | Offline ₹{{ today_fee_offline|floatformat:0 }}</div>
       </div>
     </div>
   </div>
@@ -81,6 +82,7 @@
       <div>
         <div class="value">₹{{ total_paid|floatformat:0 }}</div>
         <div class="label">Total Fees Collected</div>
+        <div class="small text-muted" style="font-size: 0.72rem;">Online ₹{{ total_paid_online|floatformat:0 }} | Offline ₹{{ total_paid_offline|floatformat:0 }}</div>
       </div>
     </div>
   </div>
@@ -128,7 +130,7 @@
       <div class="card-header border-bottom py-3 bg-transparent">
         <div class="d-flex justify-content-between align-items-center mb-2">
           <span class="fw-bold">Fee Transactions</span>
-          <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 fw-medium">₹{{ selected_day_total|floatformat:0 }} on {{ selected_txn_date|date:"d M Y" }}</span>
+          <span class="badge bg-success-subtle text-success border border-success-subtle px-2.5 py-1.5 fw-medium">₹{{ selected_day_total|floatformat:0 }} (Online ₹{{ selected_day_online|floatformat:0 }} | Offline ₹{{ selected_day_offline|floatformat:0 }}) on {{ selected_txn_date|date:"d M Y" }}</span>
         </div>
         <form method="get" class="d-flex gap-2 align-items-center">
           <input type="date" name="txn_date" value="{{ selected_txn_date|date:'Y-m-d' }}"

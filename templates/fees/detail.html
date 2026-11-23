@@ -147,9 +147,26 @@
             {% endif %}
           </td>
           <td class="fw-bold {% if p.amount < 0 %}text-danger{% else %}text-success{% endif %}">
-            ₹{{ p.amount|floatformat:0 }}
+            {% if p.amount < 0 %}
+              -₹{{ p.amount|stringformat:"s"|slice:"1:" }}
+            {% else %}
+              Online ₹{{ p.online_amount|floatformat:0 }} + Offline ₹{{ p.offline_amount|floatformat:0 }} = Total ₹{{ p.amount|floatformat:0 }}
+            {% endif %}
           </td>
-          <td><span class="badge bg-light text-dark border">{{ p.get_payment_mode_display }}</span></td>
+          <td>
+            {% if p.amount < 0 %}
+              <span class="badge bg-danger-subtle text-danger border">Adjustment</span>
+            {% elif p.online_amount > 0 and p.offline_amount > 0 %}
+              <span class="badge bg-primary-subtle text-primary border">Split ({{ p.get_payment_mode_display }} + Cash)</span>
+            {% elif p.online_amount > 0 %}
+              <span class="badge bg-info-subtle text-info-emphasis border">Online ({{ p.get_payment_mode_display }})</span>
+            {% else %}
+              <span class="badge bg-light text-dark border">Offline (Cash)</span>
+            {% endif %}
+            {% if p.online_reference %}
+              <div class="small text-muted font-monospace" style="font-size:0.75rem;">Ref: {{ p.online_reference }}</div>
+            {% endif %}
+          </td>
           <td class="small">{{ p.payment_date|date:"d M Y" }} <span class="text-muted">{{ p.payment_date|time:"h:i A" }}</span></td>
           <td class="small">{{ p.collected_by|default:"—" }}</td>
           <td class="small text-muted">{{ p.remarks|default:"—" }}</td>

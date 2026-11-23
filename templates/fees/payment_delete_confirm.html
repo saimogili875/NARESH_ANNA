@@ -9,7 +9,8 @@
     </div>
     <h5 class="fw-bold mb-2">Delete Receipt #{{ payment.receipt_number }}?</h5>
     <p class="text-muted small mb-4">
-      Are you sure you want to delete the payment of <strong>₹{{ payment.amount|floatformat:0 }}</strong> collected on 
+      Are you sure you want to delete the payment of <strong>₹{{ payment.amount|floatformat:0 }}</strong>
+      (<strong>Online ₹{{ payment.online_amount|floatformat:0 }} + Offline ₹{{ payment.offline_amount|floatformat:0 }}</strong>) collected on 
       <strong>{{ payment.payment_date|date:"d M Y" }}</strong> for <strong>{{ student.name }}</strong>?
       This action will revert the paid balance and increase the pending amount.
     </p>

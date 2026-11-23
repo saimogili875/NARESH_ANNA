@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -291,30 +292,52 @@ def dashboard(request):
     today_absent = att_stats['absent'] or 0
 
     today_payments = FeePayment.objects.filter(payment_date=today)
-    today_fee_collection = today_payments.aggregate(total=Sum('amount'))['total'] or 0
+    today_agg = today_payments.aggregate(
+        total=Sum('amount'),
+        online=Sum('online_amount'),
+    )
+    today_fee_collection = today_agg['total'] or Decimal('0.00')
+    today_fee_online = today_agg['online'] or Decimal('0.00')
+    today_fee_offline = today_fee_collection - today_fee_online
 
     # Transactions for selected date
     selected_day_payments = FeePayment.objects.filter(
         payment_date=selected_txn_date
-    ).select_related('student_fee__student').order_by('-created_at')
-    selected_day_total = selected_day_payments.aggregate(total=Sum('amount'))['total'] or 0
+    ).select_related('student_fee__student', 'fee_charge__student').order_by('-created_at')
+    selected_day_agg = selected_day_payments.aggregate(
+        total=Sum('amount'),
+        online=Sum('online_amount'),
+    )
+    selected_day_total = selected_day_agg['total'] or Decimal('0.00')
+    selected_day_online = selected_day_agg['online'] or Decimal('0.00')
+    selected_day_offline = selected_day_total - selected_day_online
 
     # Cache fee totals
-    fee_totals = cache.get('dashboard_fee_totals')
+    fee_totals = cache.get('dashboard_fee_totals_v2')
     if fee_totals is None:
         from fees.models import StudentFeeCharge
-        t_tuition = StudentFee.objects.aggregate(t=Sum('total_fee'))['t'] or 0
-        t_other = StudentFeeCharge.objects.aggregate(t=Sum('amount_assigned'))['t'] or 0
+        t_tuition = StudentFee.objects.aggregate(t=Sum('total_fee'))['t'] or Decimal('0.00')
+        t_other = StudentFeeCharge.objects.aggregate(t=Sum('amount_assigned'))['t'] or Decimal('0.00')
         t_fees = t_tuition + t_other
-        t_paid = FeePayment.objects.aggregate(t=Sum('amount'))['t'] or 0
+        t_paid_agg = FeePayment.objects.aggregate(
+            t=Sum('amount'),
+            o=Sum('online_amount'),
+        )
+        t_paid = t_paid_agg['t'] or Decimal('0.00')
+        t_paid_online = t_paid_agg['o'] or Decimal('0.00')
+        t_paid_offline = t_paid - t_paid_online
         fee_totals = {
             'total_fees': t_fees,
             'total_paid': t_paid,
-            'pending_fees': max(0, t_fees - t_paid),
+            'total_paid_online': t_paid_online,
+            'total_paid_offline': t_paid_offline,
+            'pending_fees': max(Decimal('0.00'), t_fees - t_paid),
         }
-        cache.set('dashboard_fee_totals', fee_totals, 300)
+        cache.set('dashboard_fee_totals_v2', fee_totals, 300)
 
     total_paid = fee_totals['total_paid']
+    total_paid_online = fee_totals.get('total_paid_online', Decimal('0.00'))
+    total_paid_offline = fee_totals.get('total_paid_offline', Decimal('0.00'))
     pending_fees = fee_totals['pending_fees']
 
     # Optimised recent_students query with select_related('section__group')
@@ -327,10 +350,16 @@ def dashboard(request):
         'today_present': today_present,
         'today_absent': today_absent,
         'today_fee_collection': today_fee_collection,
+        'today_fee_online': today_fee_online,
+        'today_fee_offline': today_fee_offline,
         'total_paid': total_paid,
+        'total_paid_online': total_paid_online,
+        'total_paid_offline': total_paid_offline,
         'pending_fees': pending_fees,
         'selected_day_payments': selected_day_payments,
         'selected_day_total': selected_day_total,
+        'selected_day_online': selected_day_online,
+        'selected_day_offline': selected_day_offline,
         'selected_txn_date': selected_txn_date,
         'recent_students': recent_students,
         'active_year': active_year,
@@ -355,12 +384,20 @@ def dashboard_transactions(request):
 
     selected_day_payments = FeePayment.objects.filter(
         payment_date=selected_txn_date
-    ).select_related('student_fee__student').order_by('-created_at')
-    selected_day_total = selected_day_payments.aggregate(total=Sum('amount'))['total'] or 0
+    ).select_related('student_fee__student', 'fee_charge__student').order_by('-created_at')
+    selected_day_agg = selected_day_payments.aggregate(
+        total=Sum('amount'),
+        online=Sum('online_amount'),
+    )
+    selected_day_total = selected_day_agg['total'] or Decimal('0.00')
+    selected_day_online = selected_day_agg['online'] or Decimal('0.00')
+    selected_day_offline = selected_day_total - selected_day_online
 
     return render(request, 'accounts/_transactions.html', {
         'selected_day_payments': selected_day_payments,
         'selected_day_total': selected_day_total,
+        'selected_day_online': selected_day_online,
+        'selected_day_offline': selected_day_offline,
         'selected_txn_date': selected_txn_date,
         'today': today,
     })

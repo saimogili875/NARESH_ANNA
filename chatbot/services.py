@@ -224,9 +224,12 @@ def get_college_live_context(user=None, query_text=""):
                 total_tuition = StudentFee.objects.aggregate(total=Sum('total_fee'))['total'] or 0
                 total_other = StudentFeeCharge.objects.aggregate(total=Sum('amount_assigned'))['total'] or 0
                 total_expected = total_tuition + total_other
-                total_collected = FeePayment.objects.aggregate(total=Sum('amount'))['total'] or 0
+                paid_agg = FeePayment.objects.aggregate(total=Sum('amount'), online=Sum('online_amount'))
+                total_collected = paid_agg['total'] or 0
+                online_collected = paid_agg['online'] or 0
+                offline_collected = total_collected - online_collected
                 pending = max(0, total_expected - total_collected)
-                context_lines.append(f"Fee Overview: Total Expected ₹{total_expected:,.0f}, Collected ₹{total_collected:,.0f}, Pending ₹{pending:,.0f}")
+                context_lines.append(f"Fee Overview: Total Expected ₹{total_expected:,.0f}, Collected ₹{total_collected:,.0f} (Online ₹{online_collected:,.0f}, Offline ₹{offline_collected:,.0f}), Pending ₹{pending:,.0f}")
             except Exception:
                 pass
 

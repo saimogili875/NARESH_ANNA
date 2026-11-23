@@ -35,24 +35,52 @@
         <input type="text" name="receipt_number" class="form-control" value="{{ payment.receipt_number }}" required>
       </div>
 
-      <div class="mb-3">
-        <label class="form-label fw-500">Amount (₹) <span class="text-danger">*</span></label>
-        <input type="number" name="amount" class="form-control form-control-lg" step="0.01" value="{{ payment.amount }}" required>
-        <div class="form-text">Correcting the paid amount will update the student's pending balance.</div>
+      <div class="row g-3 mb-3">
+        <div class="col-md-6">
+          <label class="form-label fw-500">Offline (Cash) Amount (₹)</label>
+          <input type="number" name="offline_amount" id="offlineAmountInput" class="form-control form-control-lg"
+            min="0" step="0.01"
+            value="{{ preset_offline_amount|default:payment.offline_amount|floatformat:2 }}"
+            placeholder="Cash amount">
+          <div class="form-text">Amount paid in cash/physical modes.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-500">Online Amount (₹)</label>
+          <input type="number" name="online_amount" id="onlineAmountInput" class="form-control form-control-lg"
+            min="0" step="0.01"
+            value="{{ preset_online_amount|default:payment.online_amount|floatformat:2 }}"
+            placeholder="Online amount">
+          <div class="form-text">Amount paid via UPI or NEFT.</div>
+        </div>
+      </div>
+
+      <div class="alert alert-info py-2 px-3 mb-3 d-flex justify-content-between align-items-center">
+        <span class="small fw-500"><i class="bi bi-calculator me-1"></i> Total Calculated Payment:</span>
+        <span class="fs-5 fw-bold font-monospace text-primary">₹<span id="totalDisplay">0</span></span>
+      </div>
+
+      <div id="onlineDetailsSection" class="p-3 mb-3 border rounded bg-light" style="display: none;">
+        <div class="fw-semibold small text-primary mb-2"><i class="bi bi-credit-card-2-front me-1"></i> Online Payment Details</div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-500 small">Online Mode <span class="text-danger">*</span></label>
+            <select name="payment_mode" id="onlineModeSelect" class="form-select form-select-sm">
+              <option value="upi" {% if preset_payment_mode == 'upi' or payment.payment_mode == 'upi' or not preset_payment_mode %}selected{% endif %}>UPI</option>
+              <option value="neft" {% if preset_payment_mode == 'neft' or payment.payment_mode == 'neft' %}selected{% endif %}>NEFT/RTGS</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-500 small">Online Reference / UTR (optional)</label>
+            <input type="text" name="online_reference" id="onlineReferenceInput" class="form-control form-control-sm"
+              value="{{ preset_online_reference|default:payment.online_reference }}"
+              placeholder="e.g. UPI Ref / UTR / Txn ID">
+          </div>
+        </div>
       </div>
 
       <div class="mb-3">
         <label class="form-label fw-500">Payment Date <span class="text-danger">*</span></label>
         <input type="date" name="payment_date" class="form-control" value="{{ payment.payment_date|date:'Y-m-d' }}" required>
-      </div>
-
-      <div class="mb-3">
-        <label class="form-label fw-500">Payment Mode</label>
-        <select name="payment_mode" class="form-select">
-          {% for val, label in payment_modes %}
-          <option value="{{ val }}" {% if payment.payment_mode == val %}selected{% endif %}>{{ label }}</option>
-          {% endfor %}
-        </select>
       </div>
 
       <div class="mb-4">
@@ -69,4 +97,24 @@
     </form>
   </div>
 </div>
+
+<script>
+function updateTotal() {
+  const offline = parseFloat(document.getElementById('offlineAmountInput').value) || 0;
+  const online = parseFloat(document.getElementById('onlineAmountInput').value) || 0;
+  const total = offline + online;
+  document.getElementById('totalDisplay').textContent = total.toLocaleString('en-IN', {minimumFractionDigits: 0, maximumFractionDigits: 2});
+  
+  const onlineSection = document.getElementById('onlineDetailsSection');
+  if (online > 0) {
+    onlineSection.style.display = 'block';
+  } else {
+    onlineSection.style.display = 'none';
+  }
+}
+
+document.getElementById('offlineAmountInput').addEventListener('input', updateTotal);
+document.getElementById('onlineAmountInput').addEventListener('input', updateTotal);
+document.addEventListener('DOMContentLoaded', updateTotal);
+</script>
 {% endblock %}

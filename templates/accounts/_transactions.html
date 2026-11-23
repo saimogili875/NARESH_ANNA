@@ -1,14 +1,36 @@
 <table class="table table-hover align-middle mb-0">
   <thead>
-    <tr><th>Receipt</th><th>Student</th><th>Amount</th><th>Mode</th></tr>
+    <tr><th>Receipt</th><th>Student</th><th>Total</th><th>Online / Offline</th></tr>
   </thead>
   <tbody>
     {% for p in selected_day_payments %}
     <tr>
       <td class="small text-muted font-monospace">#{{ p.receipt_number }}</td>
-      <td class="small fw-medium">{{ p.student_fee.student.name }}</td>
+      <td class="small fw-medium">
+        {% if p.student_fee and p.student_fee.student %}
+          {{ p.student_fee.student.name }}
+        {% elif p.fee_charge and p.fee_charge.student %}
+          {{ p.fee_charge.student.name }}
+        {% else %}
+          —
+        {% endif %}
+      </td>
       <td class="fw-semibold text-success">₹{{ p.amount|floatformat:0 }}</td>
-      <td><span class="badge bg-secondary-subtle text-body border fw-normal">{{ p.get_payment_mode_display }}</span></td>
+      <td>
+        {% if p.amount < 0 %}
+          <span class="badge bg-danger-subtle text-danger border">Adjustment</span>
+        {% else %}
+          <div class="d-flex gap-1 flex-wrap align-items-center">
+            <span class="badge bg-primary-subtle text-primary border" style="font-size: 0.72rem;">Online: ₹{{ p.online_amount|floatformat:0 }}</span>
+            <span class="badge bg-light text-dark border" style="font-size: 0.72rem;">Offline: ₹{{ p.offline_amount|floatformat:0 }}</span>
+          </div>
+          {% if p.online_amount > 0 %}
+            <div class="small text-muted" style="font-size: 0.7rem;">
+              {{ p.get_payment_mode_display }}{% if p.online_reference %} ({{ p.online_reference }}){% endif %}
+            </div>
+          {% endif %}
+        {% endif %}
+      </td>
     </tr>
     {% empty %}
     <tr><td colspan="4" class="text-center text-muted py-4">No transactions on {{ selected_txn_date|date:"d M Y" }}</td></tr>

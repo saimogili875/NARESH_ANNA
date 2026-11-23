@@ -355,7 +355,10 @@ def generate_student_marks_pdf(student, exam_rows=None, attendance_data=None, fe
             if p.fee_charge and p.fee_charge.fee_type:
                 cat_name = p.fee_charge.fee_type.name
             p_date = p.payment_date.strftime("%d-%m-%Y") if p.payment_date else "-"
-            p_mode = p.get_payment_mode_display()
+            if p.amount < 0:
+                p_mode = "Adjustment"
+            else:
+                p_mode = f"Online ₹{p.online_amount:,.0f} / Offline ₹{p.offline_amount:,.0f}"
             fee_table_rows.append([
                 f"{cat_name} (#{p.receipt_number})",
                 f"₹{p.amount:,.0f}",

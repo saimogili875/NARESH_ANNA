@@ -38,9 +38,19 @@
           {{ item.payment_date|date:"d/m/Y" }}
         </td>
         <td>
-          <span class="badge bg-secondary-subtle text-secondary border text-uppercase" style="font-size: 0.7rem;">
-            {{ item.payment.get_payment_mode_display|default:item.payment_mode }}
-          </span>
+          <div class="d-flex gap-1 flex-wrap align-items-center">
+            <span class="badge bg-primary-subtle text-primary border" style="font-size: 0.7rem;">
+              Online: ₹{{ item.online_amount|floatformat:0 }}
+            </span>
+            <span class="badge bg-light text-dark border" style="font-size: 0.7rem;">
+              Offline: ₹{{ item.offline_amount|floatformat:0 }}
+            </span>
+          </div>
+          {% if item.online_amount > 0 %}
+            <div class="small text-muted" style="font-size: 0.68rem;">
+              {{ item.payment.get_payment_mode_display|default:item.payment_mode }}{% if item.online_reference %} ({{ item.online_reference }}){% endif %}
+            </div>
+          {% endif %}
         </td>
         <td class="text-end text-nowrap">
           <div class="btn-group btn-group-sm">

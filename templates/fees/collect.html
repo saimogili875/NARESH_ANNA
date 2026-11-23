@@ -68,13 +68,49 @@
           {% endfor %}
         </select>
       </div>
-      <div class="mb-3">
-        <label class="form-label fw-500">Amount (₹) <span class="text-danger">*</span></label>
-        <input type="number" name="amount" id="amountInput" class="form-control form-control-lg"
-          min="1" step="1" required
-          value="{% if student_fee.total_pending > 0 %}{{ student_fee.total_pending|floatformat:0 }}{% elif other_charges %}{{ other_charges.0.total_pending|floatformat:0 }}{% else %}0{% endif %}"
-          placeholder="Enter amount">
+      <div class="row g-3 mb-3">
+        <div class="col-md-6">
+          <label class="form-label fw-500">Offline (Cash) Amount (₹)</label>
+          <input type="number" name="offline_amount" id="offlineAmountInput" class="form-control form-control-lg"
+            min="0" step="0.01"
+            value="{% if overpay_warning %}{{ preset_offline_amount|default:'0' }}{% elif student_fee.total_pending > 0 %}{{ student_fee.total_pending|floatformat:0 }}{% elif other_charges %}{{ other_charges.0.total_pending|floatformat:0 }}{% else %}0{% endif %}"
+            placeholder="Cash amount">
+          <div class="form-text">Amount paid in cash/physical modes.</div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-500">Online Amount (₹)</label>
+          <input type="number" name="online_amount" id="onlineAmountInput" class="form-control form-control-lg"
+            min="0" step="0.01"
+            value="{{ preset_online_amount|default:'0' }}"
+            placeholder="Online amount">
+          <div class="form-text">Amount paid via UPI or NEFT.</div>
+        </div>
       </div>
+
+      <div class="alert alert-info py-2 px-3 mb-3 d-flex justify-content-between align-items-center">
+        <span class="small fw-500"><i class="bi bi-calculator me-1"></i> Total Calculated Payment:</span>
+        <span class="fs-5 fw-bold font-monospace text-primary">₹<span id="totalDisplay">0</span></span>
+      </div>
+
+      <div id="onlineDetailsSection" class="p-3 mb-3 border rounded bg-light" style="display: none;">
+        <div class="fw-semibold small text-primary mb-2"><i class="bi bi-credit-card-2-front me-1"></i> Online Payment Details</div>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-500 small">Online Mode <span class="text-danger">*</span></label>
+            <select name="payment_mode" id="onlineModeSelect" class="form-select form-select-sm">
+              <option value="upi" {% if preset_payment_mode == 'upi' or not preset_payment_mode %}selected{% endif %}>UPI</option>
+              <option value="neft" {% if preset_payment_mode == 'neft' %}selected{% endif %}>NEFT/RTGS</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-500 small">Online Reference / UTR (optional)</label>
+            <input type="text" name="online_reference" id="onlineReferenceInput" class="form-control form-control-sm"
+              value="{{ preset_online_reference|default:'' }}"
+              placeholder="e.g. UPI Ref / UTR / Txn ID">
+          </div>
+        </div>
+      </div>
+
       <div class="row g-3 mb-3">
         <div class="col-md-6">
           <label class="form-label fw-500">Payment Date <span class="text-danger">*</span></label>
@@ -87,24 +123,12 @@
           <div class="form-text">Leave blank to auto-generate.</div>
         </div>
       </div>
-      <div class="mb-3">
-        <label class="form-label fw-500">Payment Mode</label>
-        <div class="d-flex gap-3 flex-wrap">
-          {% for val, label in payment_modes %}
-          <div class="form-check form-check-inline">
-            <input class="form-check-input" type="radio" name="payment_mode" value="{{ val }}" id="mode_{{ val }}"
-              {% if val == 'cash' %}checked{% endif %}>
-            <label class="form-check-label" for="mode_{{ val }}">{{ label }}</label>
-          </div>
-          {% endfor %}
-        </div>
-      </div>
       <div class="mb-4">
         <label class="form-label fw-500">Remarks (optional)</label>
-        <input type="text" name="remarks" class="form-control" placeholder="e.g. Cheque no. 12345">
+        <input type="text" name="remarks" class="form-control" placeholder="e.g. Paid in 2 installments">
       </div>
       <div class="d-flex gap-2">
-        <button type="submit" class="btn btn-primary btn-lg flex-grow-1">
+        <button type="submit" class="btn btn-primary btn-lg flex-grow-1" id="submitBtn">
           <i class="bi bi-check-circle"></i> Collect & Generate Receipt
         </button>
         <a href="{% url 'fee_detail' student.pk %}" class="btn btn-light btn-lg">Cancel</a>
@@ -114,12 +138,35 @@
 </div>
 
 <script>
+function updateTotal() {
+  const offline = parseFloat(document.getElementById('offlineAmountInput').value) || 0;
+  const online = parseFloat(document.getElementById('onlineAmountInput').value) || 0;
+  const total = offline + online;
+  document.getElementById('totalDisplay').textContent = total.toLocaleString('en-IN', {minimumFractionDigits: 0, maximumFractionDigits: 2});
+  
+  const onlineSection = document.getElementById('onlineDetailsSection');
+  if (online > 0) {
+    onlineSection.style.display = 'block';
+  } else {
+    onlineSection.style.display = 'none';
+  }
+}
+
+document.getElementById('offlineAmountInput').addEventListener('input', updateTotal);
+document.getElementById('onlineAmountInput').addEventListener('input', updateTotal);
+
 function updateMaxAmount() {
   const select = document.getElementById('feeHeadSelect');
   const option = select.options[select.selectedIndex];
   const pending = option.getAttribute('data-pending');
-  const input = document.getElementById('amountInput');
-  input.value = Math.round(parseFloat(pending));
+  const offlineInput = document.getElementById('offlineAmountInput');
+  const onlineInput = document.getElementById('onlineAmountInput');
+  offlineInput.value = Math.max(0, Math.round(parseFloat(pending) || 0));
+  onlineInput.value = '0';
+  updateTotal();
 }
+
+// Initial calculation on page load
+document.addEventListener('DOMContentLoaded', updateTotal);
 </script>
 {% endblock %}

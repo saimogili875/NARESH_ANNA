@@ -24,6 +24,7 @@
       <div>
         <div class="value">₹{{ total_paid|floatformat:0 }}</div>
         <div class="label">Fees Collected</div>
+        <div class="small text-muted" style="font-size: 0.72rem;">Online ₹{{ total_paid_online|floatformat:0 }} | Offline ₹{{ total_paid_offline|floatformat:0 }}</div>
       </div>
     </div>
   </div>
@@ -46,6 +47,7 @@
       <div>
         <div class="value">₹{{ month_payments|floatformat:0 }}</div>
         <div class="label">This Month</div>
+        <div class="small text-muted" style="font-size: 0.72rem;">Online ₹{{ month_payments_online|floatformat:0 }} | Offline ₹{{ month_payments_offline|floatformat:0 }}</div>
       </div>
     </div>
   </div>

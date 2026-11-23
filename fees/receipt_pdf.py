@@ -1,5 +1,6 @@
 import io
 import os
+from decimal import Decimal
 
 from django.conf import settings
 from reportlab.lib import colors
@@ -171,8 +172,12 @@ def generate_receipt_pdf(payment):
     def key_val_table(pairs, w=94 * mm):
         rows = []
         for l, v in pairs:
-            is_amt = 'Rs.' in str(v)
-            v_st = val_amt_style if is_amt else (val_bold_style if '<b>' in str(v) else val_style)
+            if l in ("Total Paid", "Amount Paid"):
+                v_st = val_amt_style
+            elif '<b>' in str(v):
+                v_st = val_bold_style
+            else:
+                v_st = val_style
             rows.append([Paragraph(l, label_style), Paragraph(str(v), v_st)])
         t = Table(rows, colWidths=[30 * mm, w - 30 * mm])
         t.setStyle(TableStyle([
@@ -205,15 +210,25 @@ def generate_receipt_pdf(payment):
     ]
 
     # Right Column: Payment Information + Additional Details
+    online_amt = payment.online_amount or Decimal('0.00')
+    offline_amt = payment.offline_amount
+    online_info = f"Rs. {online_amt:,.2f}"
+    if online_amt > 0:
+        online_info += f" ({payment.get_payment_mode_display()}"
+        if payment.online_reference:
+            online_info += f", Ref: {payment.online_reference}"
+        online_info += ")"
+
     right_flowables = [
         sec_heading("Payment Information", 94 * mm),
         Spacer(1, 1),
         key_val_table([
             ("Fee Type", f"<b>{fee_head_name}</b>"),
-            ("Amount Paid", f"<b>Rs. {payment.amount:,.2f}</b>"),
-            ("Payment Mode", payment.get_payment_mode_display()),
+            ("Online", online_info),
+            ("Offline", f"Rs. {offline_amt:,.2f}"),
+            ("Total Paid", f"<b>Rs. {payment.amount:,.2f}</b>"),
         ], 94 * mm),
-        Spacer(1, 3),
+        Spacer(1, 2),
         sec_heading("Additional Details", 94 * mm),
         Spacer(1, 1),
         key_val_table([

@@ -379,6 +379,8 @@ def fee_type_assign_individual(request, pk):
                             FeePayment.objects.create(
                                 fee_charge=charge,
                                 amount=pay_amount,
+                                online_amount=Decimal('0.00'),
+                                online_reference='',
                                 payment_date=timezone.localdate(),
                                 payment_mode='cash',
                                 receipt_number=receipt_number,
@@ -773,19 +775,53 @@ def fee_collect(request, pk):
 
     if request.method == 'POST':
         fee_head_id = request.POST.get('fee_head', 'tuition')
-        raw_amount = request.POST.get('amount', '0').strip()
-        try:
-            amount = Decimal(raw_amount) if raw_amount else Decimal('0')
-        except (InvalidOperation, TypeError, ValueError):
-            amount = Decimal('0')
         idempotency_key = request.POST.get('idempotency_key', '').strip() or uuid.uuid4().hex
         payment_mode = request.POST.get('payment_mode', 'cash')
+        online_reference = request.POST.get('online_reference', '').strip()
         remarks = request.POST.get('remarks', '')
         payment_date_str = request.POST.get('payment_date', str(today))
         custom_receipt = request.POST.get('receipt_number', '').strip()
 
+        raw_online = request.POST.get('online_amount', '').strip()
+        raw_offline = request.POST.get('offline_amount', '').strip()
+        has_split_inputs = ('online_amount' in request.POST) or ('offline_amount' in request.POST)
+
+        if has_split_inputs:
+            try:
+                online_amount = Decimal(raw_online) if raw_online else Decimal('0.00')
+            except (InvalidOperation, TypeError, ValueError):
+                messages.error(request, 'Invalid online amount.')
+                return redirect('fee_collect', pk=pk)
+            try:
+                offline_amount = Decimal(raw_offline) if raw_offline else Decimal('0.00')
+            except (InvalidOperation, TypeError, ValueError):
+                messages.error(request, 'Invalid offline amount.')
+                return redirect('fee_collect', pk=pk)
+
+            if online_amount < Decimal('0') or offline_amount < Decimal('0'):
+                messages.error(request, 'Amounts cannot be negative.')
+                return redirect('fee_collect', pk=pk)
+
+            amount = online_amount + offline_amount
+        else:
+            raw_amount = request.POST.get('amount', '0').strip()
+            try:
+                amount = Decimal(raw_amount) if raw_amount else Decimal('0')
+            except (InvalidOperation, TypeError, ValueError):
+                amount = Decimal('0')
+            if payment_mode in ('upi', 'neft'):
+                online_amount = amount if amount > 0 else Decimal('0.00')
+                offline_amount = Decimal('0.00')
+            else:
+                online_amount = Decimal('0.00')
+                offline_amount = amount if amount > 0 else Decimal('0.00')
+
         if amount <= 0:
             messages.error(request, 'Amount must be greater than 0.')
+            return redirect('fee_collect', pk=pk)
+
+        if online_amount > 0 and payment_mode not in ('upi', 'neft'):
+            messages.error(request, 'Please select an online payment mode (UPI or NEFT/RTGS) for online amount.')
             return redirect('fee_collect', pk=pk)
 
         payment_date = parse_flexible_date(payment_date_str, fallback=today)
@@ -825,6 +861,10 @@ def fee_collect(request, pk):
                 'today': today, 'idempotency_key': idempotency_key,
                 'overpay_warning': True,
                 'preset_amount': amount,
+                'preset_online_amount': online_amount,
+                'preset_offline_amount': offline_amount,
+                'preset_online_reference': online_reference,
+                'preset_payment_mode': payment_mode,
                 'preset_fee_head': fee_head_id,
             })
 
@@ -842,6 +882,7 @@ def fee_collect(request, pk):
                 recent_window = timezone.now() - timezone.timedelta(seconds=5)
                 recent_duplicate = FeePayment.objects.filter(
                     amount=amount,
+                    online_amount=online_amount,
                     created_at__gte=recent_window,
                 )
                 if target_student_fee:
@@ -857,6 +898,8 @@ def fee_collect(request, pk):
                     student_fee=target_student_fee,
                     fee_charge=target_fee_charge,
                     amount=amount,
+                    online_amount=online_amount,
+                    online_reference=online_reference if online_amount > 0 else '',
                     payment_date=payment_date,
                     payment_mode=payment_mode,
                     receipt_number=receipt_number,
@@ -896,8 +939,8 @@ def payment_edit(request, pk, payment_id):
         return redirect('fee_detail', pk=pk)
 
     if request.method == 'POST':
-        raw_amount = request.POST.get('amount', '').strip()
         payment_mode = request.POST.get('payment_mode', payment.payment_mode)
+        online_reference = request.POST.get('online_reference', '').strip()
         payment_date_str = request.POST.get('payment_date', '')
         remarks = request.POST.get('remarks', '')
 
@@ -908,13 +951,47 @@ def payment_edit(request, pk, payment_id):
                 return redirect('payment_edit', pk=pk, payment_id=payment_id)
             payment.receipt_number = new_receipt_number
 
-        try:
-            amount = Decimal(raw_amount)
-            if amount <= 0:
-                messages.error(request, 'Payment amount must be greater than zero.')
+        raw_online = request.POST.get('online_amount', '').strip()
+        raw_offline = request.POST.get('offline_amount', '').strip()
+        has_split_inputs = ('online_amount' in request.POST) or ('offline_amount' in request.POST)
+
+        if has_split_inputs:
+            try:
+                online_amount = Decimal(raw_online) if raw_online else Decimal('0.00')
+            except (InvalidOperation, TypeError, ValueError):
+                messages.error(request, 'Invalid online amount.')
                 return redirect('payment_edit', pk=pk, payment_id=payment_id)
-        except (InvalidOperation, TypeError, ValueError):
-            messages.error(request, 'Invalid amount value.')
+            try:
+                offline_amount = Decimal(raw_offline) if raw_offline else Decimal('0.00')
+            except (InvalidOperation, TypeError, ValueError):
+                messages.error(request, 'Invalid offline amount.')
+                return redirect('payment_edit', pk=pk, payment_id=payment_id)
+
+            if online_amount < Decimal('0') or offline_amount < Decimal('0'):
+                messages.error(request, 'Amounts cannot be negative.')
+                return redirect('payment_edit', pk=pk, payment_id=payment_id)
+
+            amount = online_amount + offline_amount
+        else:
+            raw_amount = request.POST.get('amount', '').strip()
+            try:
+                amount = Decimal(raw_amount)
+            except (InvalidOperation, TypeError, ValueError):
+                messages.error(request, 'Invalid amount value.')
+                return redirect('payment_edit', pk=pk, payment_id=payment_id)
+            if payment_mode in ('upi', 'neft'):
+                online_amount = amount if amount > 0 else Decimal('0.00')
+                offline_amount = Decimal('0.00')
+            else:
+                online_amount = Decimal('0.00')
+                offline_amount = amount if amount > 0 else Decimal('0.00')
+
+        if amount <= 0:
+            messages.error(request, 'Payment amount must be greater than zero.')
+            return redirect('payment_edit', pk=pk, payment_id=payment_id)
+
+        if online_amount > 0 and payment_mode not in ('upi', 'neft'):
+            messages.error(request, 'Please select an online payment mode (UPI or NEFT/RTGS) for online amount.')
             return redirect('payment_edit', pk=pk, payment_id=payment_id)
 
         target_pending = Decimal('0')
@@ -931,10 +1008,15 @@ def payment_edit(request, pk, payment_id):
                 'payment_modes': FeePayment.PAYMENT_MODES,
                 'overpay_warning': True,
                 'preset_amount': amount,
+                'preset_online_amount': online_amount,
+                'preset_offline_amount': offline_amount,
+                'preset_online_reference': online_reference,
+                'preset_payment_mode': payment_mode,
             })
 
         payment.amount = amount
-
+        payment.online_amount = online_amount
+        payment.online_reference = online_reference if online_amount > 0 else ''
 
         if payment_date_str:
             payment.payment_date = parse_flexible_date(payment_date_str, fallback=payment.payment_date)
@@ -1080,6 +1162,8 @@ def payment_adjust(request, pk):
                     student_fee=target_student_fee,
                     fee_charge=target_fee_charge,
                     amount=amount,
+                    online_amount=Decimal('0.00'),
+                    online_reference='',
                     payment_date=payment_date,
                     payment_mode='cash',
                     receipt_number=receipt_number,
@@ -1149,7 +1233,8 @@ def receipt_send_whatsapp(request, pk, payment_id):
     parent_name = (student.father_name or student.mother_name or 'Parent').strip() or 'Parent'
     caption = (
         f"Hi {parent_name}, this is the fee receipt for {student.name} "
-        f"(Receipt No: {payment.receipt_number}, Amount: Rs. {payment.amount}). "
+        f"(Receipt No: {payment.receipt_number}, Amount: Rs. {payment.amount}) "
+        f"(Online ₹{payment.online_amount:,.0f}, Offline ₹{payment.offline_amount:,.0f}). "
         f"- Sri NRI Junior College"
     )
 
@@ -1565,6 +1650,10 @@ def receipt_search(request):
                 'receipt_number': p.receipt_number,
                 'payment_date': p.payment_date,
                 'amount': p.amount,
+                'online_amount': p.online_amount,
+                'offline_amount': p.offline_amount,
+                'online_reference': p.online_reference,
+                'split_display': p.split_display,
                 'payment_mode': p.payment_mode,
                 'collected_by': p.collected_by,
                 'fee_head': fee_head,
