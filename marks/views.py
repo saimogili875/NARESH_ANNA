@@ -998,7 +998,9 @@ def student_marks_export_pdf(request, student_id):
 
     response = HttpResponse(pdf_bytes, content_type='application/pdf')
     filename = f"marks_{student.admission_number}_{student.name}.pdf".replace(' ', '_')
-    response['Content-Disposition'] = f'attachment; filename={filename}'
+    is_inline = request.GET.get('inline') in ('1', 'true', 'yes') or request.GET.get('view') == '1'
+    disposition = 'inline' if is_inline else 'attachment'
+    response['Content-Disposition'] = f'{disposition}; filename="{filename}"'
     return response
 
 @all_roles_required

@@ -56,9 +56,14 @@
         <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#marks">Marks</a></li>
         <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#fees">Fees</a></li>
       </ul>
-      <a href="{% url 'student_marks_export_pdf' student.pk %}" target="_blank" class="btn btn-outline-danger btn-sm mb-1" title="Export Complete Student Report PDF">
-        <i class="bi bi-file-earmark-pdf me-1"></i> Export PDF
-      </a>
+      <div class="d-flex gap-2 align-items-center mb-1">
+        <button type="button" class="btn btn-success btn-sm shadow-sm" data-bs-toggle="modal" data-bs-target="#viewReportCardModal" title="View Student Report Card PDF here">
+          <i class="bi bi-eye me-1"></i> View Report Card
+        </button>
+        <a href="{% url 'student_marks_export_pdf' student.pk %}" class="btn btn-outline-danger btn-sm shadow-sm" title="Download Complete Report Card PDF">
+          <i class="bi bi-file-earmark-arrow-down me-1"></i> Export PDF
+        </a>
+      </div>
     </div>
 
     <div class="tab-content">
@@ -341,4 +346,40 @@
     </div>
   </div>
 </div>
+
+<!-- Modal for View Report Card PDF -->
+<div class="modal fade" id="viewReportCardModal" tabindex="-1" aria-labelledby="viewReportCardModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 92vw; height: 92vh;">
+    <div class="modal-content h-100 border-0 shadow">
+      <div class="modal-header py-2.5 px-3 bg-light d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-file-earmark-text text-success fs-5"></i>
+          <h6 class="modal-title fw-bold mb-0" id="viewReportCardModalLabel">Report Card — {{ student.name }} ({{ student.admission_number }})</h6>
+        </div>
+        <div class="d-flex gap-2 align-items-center">
+          <a href="{% url 'student_marks_export_pdf' student.pk %}?inline=1" target="_blank" class="btn btn-sm btn-outline-primary" title="Open PDF in new browser tab">
+            <i class="bi bi-box-arrow-up-right me-1"></i> Open in New Tab
+          </a>
+          <a href="{% url 'student_marks_export_pdf' student.pk %}" class="btn btn-sm btn-outline-danger" title="Download PDF file">
+            <i class="bi bi-download me-1"></i> Download
+          </a>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+      </div>
+      <div class="modal-body p-0 h-100" style="background:#525659; min-height: 520px;">
+        <iframe id="reportCardIframe" src="about:blank" data-src="{% url 'student_marks_export_pdf' student.pk %}?inline=1" style="width: 100%; height: 100%; min-height: 520px; border: none;"></iframe>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Lazy-load PDF iframe only when modal opens
+document.getElementById('viewReportCardModal')?.addEventListener('show.bs.modal', function () {
+  const iframe = document.getElementById('reportCardIframe');
+  if (iframe && iframe.getAttribute('src') === 'about:blank') {
+    iframe.src = iframe.getAttribute('data-src');
+  }
+});
+</script>
 {% endblock %}
