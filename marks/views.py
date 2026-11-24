@@ -896,6 +896,9 @@ def marks_report_export_pdf(request):
     response['Content-Disposition'] = f'attachment; filename={filename}'
     return response
 
+from django.views.decorators.clickjacking import xframe_options_exempt, xframe_options_sameorigin
+
+@xframe_options_exempt
 @all_roles_required
 def student_marks_export_pdf(request, student_id):
     from .marks_pdf import generate_student_marks_pdf
@@ -907,7 +910,11 @@ def student_marks_export_pdf(request, student_id):
     else:
         allowed_sections = _get_faculty_sections(request.user)
         base_qs = Student.objects.filter(section__in=allowed_sections)
-    student = base_qs.filter(admission_number=str(student_id)).first()
+    student = None
+    if str(student_id).isdigit():
+        student = base_qs.filter(pk=int(student_id)).first()
+    if not student:
+        student = base_qs.filter(admission_number=str(student_id)).first()
     if not student:
         student = get_object_or_404(base_qs, pk=student_id)
 
@@ -1001,6 +1008,8 @@ def student_marks_export_pdf(request, student_id):
     is_inline = request.GET.get('inline') in ('1', 'true', 'yes') or request.GET.get('view') == '1'
     disposition = 'inline' if is_inline else 'attachment'
     response['Content-Disposition'] = f'{disposition}; filename="{filename}"'
+    response.xframe_options_exempt = True
+    response['X-Frame-Options'] = 'SAMEORIGIN'
     return response
 
 @all_roles_required

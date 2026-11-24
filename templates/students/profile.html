@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}{{ student.name }} — Profile{% endblock %}
 {% block page_title %}Student Profile{% endblock %}
 
@@ -349,54 +350,76 @@
 
 <!-- Modal for View Report Card PDF & Performance Graphs -->
 <div class="modal fade" id="viewReportCardModal" tabindex="-1" aria-labelledby="viewReportCardModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 92vw; height: 92vh;">
-    <div class="modal-content h-100 border-0 shadow">
-      <div class="modal-header py-2 px-3 bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div class="modal-dialog modal-xl modal-dialog-centered" style="max-width: 95vw; height: 92vh;">
+    <div class="modal-content h-100 border-0 shadow-lg">
+      <div class="modal-header py-2.5 px-3 bg-light border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div class="d-flex align-items-center gap-2">
-          <i class="bi bi-file-earmark-text text-success fs-5"></i>
-          <h6 class="modal-title fw-bold mb-0" id="viewReportCardModalLabel">Report Card — {{ student.name }} ({{ student.admission_number }})</h6>
+          <i class="bi bi-mortarboard-fill text-primary fs-5"></i>
+          <h6 class="modal-title fw-bold mb-0" id="viewReportCardModalLabel">Report Card & Analytics — {{ student.name }} ({{ student.admission_number }})</h6>
         </div>
 
-        <!-- View Switcher Tabs: PDF vs Graphs -->
-        <div class="btn-group btn-group-sm" role="group" aria-label="Report View Switcher">
-          <button type="button" class="btn btn-primary" id="btnReportDoc" onclick="toggleReportView('doc')">
-            <i class="bi bi-file-earmark-pdf me-1"></i> Report Card PDF
-          </button>
-          <button type="button" class="btn btn-outline-success" id="btnReportGraphs" onclick="toggleReportView('graphs')">
+        <!-- View Switcher Tabs: Graphs (Default) vs PDF -->
+        <div class="btn-group btn-group-sm shadow-sm" role="group" aria-label="Report View Switcher">
+          <button type="button" class="btn btn-success fw-semibold" id="btnReportGraphs" onclick="toggleReportView('graphs')">
             <i class="bi bi-bar-chart-line-fill me-1"></i> Graphical Analytics (2 Graphs)
+          </button>
+          <button type="button" class="btn btn-outline-secondary" id="btnReportDoc" onclick="toggleReportView('doc')">
+            <i class="bi bi-file-earmark-pdf me-1"></i> Report Card PDF
           </button>
         </div>
 
         <div class="d-flex gap-2 align-items-center">
-          <a href="{% url 'student_marks_export_pdf' student.pk %}?inline=1" target="_blank" class="btn btn-sm btn-outline-primary" title="Open PDF in new browser tab">
+          <a href="{% url 'student_marks_export_pdf' student.pk %}?inline=1" target="_blank" class="btn btn-sm btn-outline-primary" title="Open PDF in full browser tab">
             <i class="bi bi-box-arrow-up-right me-1"></i> Open in New Tab
           </a>
-          <a href="{% url 'student_marks_export_pdf' student.pk %}" class="btn btn-sm btn-outline-danger" title="Download PDF file">
-            <i class="bi bi-download me-1"></i> Download
+          <a href="{% url 'student_marks_export_pdf' student.pk %}" class="btn btn-sm btn-danger" title="Download PDF file">
+            <i class="bi bi-download me-1"></i> Download PDF
           </a>
-          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+          <button type="button" class="btn-close ms-1" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
       </div>
 
-      <!-- View 1: PDF Viewer -->
-      <div id="viewPaneDoc" class="modal-body p-0 h-100" style="background:#525659; min-height: 520px;">
-        <iframe id="reportCardIframe" src="about:blank" data-src="{% url 'student_marks_export_pdf' student.pk %}?inline=1" style="width: 100%; height: 100%; min-height: 520px; border: none;"></iframe>
-      </div>
+      <!-- View 1: Interactive Graphical Representation (Visible by Default) -->
+      <div id="viewPaneGraphs" class="modal-body p-3 overflow-auto" style="background:var(--sf-bg, #f8fafc); min-height: 520px;">
+        <!-- Student Quick Summary Banner -->
+        <div class="card border-0 shadow-sm mb-3" style="background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%); color: #fff; border-radius: 10px;">
+          <div class="card-body py-2.5 px-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div class="d-flex align-items-center gap-3">
+              <div class="bg-white text-primary rounded-circle d-flex align-items-center justify-content-center fw-bold shadow-sm" style="width: 44px; height: 44px; font-size: 1.2rem;">
+                {{ student.name|first|upper }}
+              </div>
+              <div>
+                <h6 class="mb-0 fw-bold">{{ student.name }}</h6>
+                <div class="small opacity-75">Adm No: <b>{{ student.admission_number }}</b> &bull; Section: <b>{{ student.section }}</b> &bull; Group: <b>{{ student.group }}</b></div>
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <span class="badge bg-white bg-opacity-25 px-2.5 py-1.5 d-flex align-items-center gap-1">
+                <i class="bi bi-calendar2-check"></i> Attendance: <b class="ms-1">{{ attendance_summary.attd_pct|default:"0" }}%</b> ({{ attendance_summary.total_pres }}/{{ attendance_summary.total_work }}d)
+              </span>
+              <span class="badge bg-white bg-opacity-25 px-2.5 py-1.5 d-flex align-items-center gap-1">
+                <i class="bi bi-journal-text"></i> Total Exams: <b class="ms-1">{{ exam_rows|length }}</b>
+              </span>
+              <span class="badge bg-white bg-opacity-25 px-2.5 py-1.5 d-flex align-items-center gap-1">
+                <i class="bi bi-wallet2"></i> Fee Paid: <b class="ms-1">₹{{ overall_paid|floatformat:0 }}</b>
+              </span>
+            </div>
+          </div>
+        </div>
 
-      <!-- View 2: Interactive Graphical Representation -->
-      <div id="viewPaneGraphs" class="modal-body p-3 overflow-auto d-none" style="background:var(--sf-bg); min-height: 520px;">
-        <div class="row g-3">
+        <!-- 2 Side-by-Side Analytics Graphs -->
+        <div class="row g-3 mb-3">
           <!-- Graph 1: Marks Performance Progression -->
           <div class="col-lg-6">
-            <div class="card h-100 border shadow-sm">
-              <div class="card-header bg-transparent py-2.5 d-flex justify-content-between align-items-center">
+            <div class="card h-100 border shadow-sm" style="border-radius: 10px;">
+              <div class="card-header bg-transparent py-2.5 px-3 d-flex justify-content-between align-items-center border-bottom">
                 <span class="fw-bold small text-primary d-flex align-items-center gap-1.5">
-                  <i class="bi bi-graph-up-arrow text-primary"></i> 1. Marks Performance Progression (%)
+                  <i class="bi bi-graph-up-arrow text-primary"></i> 1. Marks Performance Progression Trend (%)
                 </span>
                 <span class="badge bg-primary-subtle text-primary border">Exam Scores</span>
               </div>
               <div class="card-body p-3">
-                <div style="position:relative; height: 320px; width: 100%;">
+                <div style="position:relative; height: 310px; width: 100%;">
                   <canvas id="marksChartCanvas"></canvas>
                 </div>
               </div>
@@ -405,27 +428,150 @@
 
           <!-- Graph 2: Monthly Attendance Trend -->
           <div class="col-lg-6">
-            <div class="card h-100 border shadow-sm">
-              <div class="card-header bg-transparent py-2.5 d-flex justify-content-between align-items-center">
+            <div class="card h-100 border shadow-sm" style="border-radius: 10px;">
+              <div class="card-header bg-transparent py-2.5 px-3 d-flex justify-content-between align-items-center border-bottom">
                 <span class="fw-bold small text-success d-flex align-items-center gap-1.5">
                   <i class="bi bi-calendar2-check-fill text-success"></i> 2. Monthly Attendance Rate (%)
                 </span>
                 <span class="badge bg-success-subtle text-success border">Benchmark: 75%</span>
               </div>
               <div class="card-body p-3">
-                <div style="position:relative; height: 320px; width: 100%;">
+                <div style="position:relative; height: 310px; width: 100%;">
                   <canvas id="attendanceChartCanvas"></canvas>
                 </div>
               </div>
             </div>
           </div>
         </div>
+
+        <!-- Tabular Breakdown for Marks & Attendance -->
+        <div class="row g-3">
+          <div class="col-lg-7">
+            <div class="card border shadow-sm" style="border-radius: 10px;">
+              <div class="card-header bg-transparent py-2 px-3 fw-bold small text-muted">
+                <i class="bi bi-table me-1"></i> Exam Marks Summary
+              </div>
+              <div class="card-body p-0 table-responsive" style="max-height: 220px;">
+                <table class="table table-sm table-hover align-middle mb-0 text-center" style="font-size: 0.82rem;">
+                  <thead class="table-light">
+                    <tr>
+                      <th class="text-start ps-3">Exam Name</th>
+                      <th>Max Marks</th>
+                      <th>Obtained</th>
+                      <th>Percentage</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for entry in exam_rows %}
+                      <tr>
+                        <td class="text-start ps-3 fw-semibold">{{ entry.exam.display_name }}</td>
+                        <td>{{ entry.total_max|floatformat:"-2" }}</td>
+                        <td class="fw-bold text-primary">{{ entry.total_obtained|floatformat:"-2" }}</td>
+                        <td>
+                          {% if entry.total_max > 0 %}
+                            <span class="fw-bold">{% widthratio entry.total_obtained entry.total_max 100 %}%</span>
+                          {% else %}
+                            -
+                          {% endif %}
+                        </td>
+                        <td>
+                          <span class="badge bg-success-subtle text-success border">Recorded</span>
+                        </td>
+                      </tr>
+                    {% empty %}
+                      <tr><td colspan="5" class="text-muted py-3">No exam records found for this student.</td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <div class="col-lg-5">
+            <div class="card border shadow-sm" style="border-radius: 10px;">
+              <div class="card-header bg-transparent py-2 px-3 fw-bold small text-muted">
+                <i class="bi bi-calendar3 me-1"></i> Monthly Attendance Breakdown
+              </div>
+              <div class="card-body p-0 table-responsive" style="max-height: 220px;">
+                <table class="table table-sm table-hover align-middle mb-0 text-center" style="font-size: 0.82rem;">
+                  <thead class="table-light">
+                    <tr>
+                      <th class="text-start ps-3">Month</th>
+                      <th>Working</th>
+                      <th>Present</th>
+                      <th>Absent</th>
+                      <th>Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for m in monthly_att_list %}
+                      <tr>
+                        <td class="text-start ps-3 fw-semibold">{{ m.label }}</td>
+                        <td>{{ m.total }}</td>
+                        <td class="text-success fw-bold">{{ m.present }}</td>
+                        <td class="text-danger">{{ m.absent }}</td>
+                        <td>
+                          <span class="badge {% if m.pct >= 75 %}bg-success{% else %}bg-warning text-dark{% endif %}">
+                            {{ m.pct }}%
+                          </span>
+                        </td>
+                      </tr>
+                    {% empty %}
+                      <tr><td colspan="5" class="text-muted py-3">No attendance records found.</td></tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- View 2: PDF Document Viewer (Switched via Tab) -->
+      <div id="viewPaneDoc" class="modal-body p-0 h-100 d-none" style="background:#525659; min-height: 520px; position: relative;">
+        <!-- Top fallback alert in case inline PDF is blocked by browser plugin -->
+        <div class="p-2 bg-dark text-white d-flex justify-content-between align-items-center small px-3">
+          <span><i class="bi bi-info-circle text-info me-1.5"></i>Official PDF Document Viewer</span>
+          <div class="d-flex gap-2">
+            <a href="{% url 'student_marks_export_pdf' student.pk %}?inline=1" target="_blank" class="text-white text-decoration-none">
+              <i class="bi bi-box-arrow-up-right me-1"></i>Open Full Page
+            </a>
+            <span class="text-muted">|</span>
+            <a href="{% url 'student_marks_export_pdf' student.pk %}" class="text-white text-decoration-none">
+              <i class="bi bi-download me-1"></i>Download
+            </a>
+          </div>
+        </div>
+        <object id="reportCardObject" data="{% url 'student_marks_export_pdf' student.pk %}?inline=1" type="application/pdf" style="width: 100%; height: calc(100% - 38px); min-height: 520px; border: none;">
+          <iframe id="reportCardIframe" src="about:blank" data-src="{% url 'student_marks_export_pdf' student.pk %}?inline=1" style="width: 100%; height: 100%; min-height: 520px; border: none;">
+            <div class="p-5 text-center bg-white text-dark m-4 rounded shadow-sm">
+              <i class="bi bi-file-earmark-pdf text-danger fs-1 d-block mb-3"></i>
+              <h5>Report Card PDF Ready</h5>
+              <p class="text-muted">Your browser does not render embedded PDFs directly inside frames.</p>
+              <div class="d-flex justify-content-center gap-2 mt-3">
+                <a href="{% url 'student_marks_export_pdf' student.pk %}?inline=1" target="_blank" class="btn btn-primary">
+                  <i class="bi bi-box-arrow-up-right me-1"></i> Open PDF in New Tab
+                </a>
+                <a href="{% url 'student_marks_export_pdf' student.pk %}" class="btn btn-danger">
+                  <i class="bi bi-download me-1"></i> Download PDF
+                </a>
+              </div>
+            </div>
+          </iframe>
+        </object>
       </div>
     </div>
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<!-- Load Chart.js locally with CDN fallback -->
+<script src="{% static 'js/chart.umd.min.js' %}"></script>
+<script>
+  if (typeof Chart === 'undefined') {
+    document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"><\/script>');
+  }
+</script>
+
 <script>
 let marksChartInstance = null;
 let attChartInstance = null;
@@ -439,44 +585,44 @@ function toggleReportView(mode) {
   if (mode === 'graphs') {
     paneDoc.classList.add('d-none');
     paneGraphs.classList.remove('d-none');
-    btnGraphs.classList.remove('btn-outline-success');
-    btnGraphs.classList.add('btn-success');
-    btnDoc.classList.remove('btn-primary');
-    btnDoc.classList.add('btn-outline-secondary');
-    renderReportGraphs();
+    btnGraphs.className = 'btn btn-success fw-semibold shadow-sm';
+    btnDoc.className = 'btn btn-outline-secondary';
+    setTimeout(renderReportGraphs, 50);
   } else {
     paneGraphs.classList.add('d-none');
     paneDoc.classList.remove('d-none');
-    btnDoc.classList.remove('btn-outline-secondary');
-    btnDoc.classList.add('btn-primary');
-    btnGraphs.classList.remove('btn-success');
-    btnGraphs.classList.add('btn-outline-success');
+    btnDoc.className = 'btn btn-primary fw-semibold shadow-sm';
+    btnGraphs.className = 'btn btn-outline-success';
+
+    // Lazy load iframe/object on doc view
+    const iframe = document.getElementById('reportCardIframe');
+    if (iframe && iframe.getAttribute('src') === 'about:blank') {
+      iframe.src = iframe.getAttribute('data-src');
+    }
   }
 }
 
 function renderReportGraphs() {
-  if (typeof Chart === 'undefined') return;
+  if (typeof Chart === 'undefined') {
+    console.warn('Chart.js is not loaded yet');
+    return;
+  }
 
-  // 1. Marks Chart Data
+  // 1. Marks Performance Chart Data
   if (!marksChartInstance) {
-    const marksLabels = [
-      {% for entry in exam_rows reversed %}
-        "{{ entry.exam.display_name|escapejs }}",
-      {% empty %}
-        "No Exams"
-      {% endfor %}
-    ];
-    const marksData = [
-      {% for entry in exam_rows reversed %}
-        {% if entry.total_max > 0 %}
-          {{ entry.total_obtained|default:0 }} / {{ entry.total_max }} * 100,
-        {% else %}
-          0,
-        {% endif %}
-      {% empty %}
-        0
-      {% endfor %}
-    ].map(v => Math.round(v * 10) / 10);
+    const marksLabels = [];
+    const marksData = [];
+    {% for entry in exam_rows reversed %}
+      marksLabels.push("{{ entry.exam.display_name|default:'Exam'|escapejs }}");
+      {% if entry.total_max > 0 %}
+        marksData.push(Math.round(({{ entry.total_obtained|default:0 }} / {{ entry.total_max }} * 100) * 10) / 10);
+      {% else %}
+        marksData.push(0);
+      {% endif %}
+    {% empty %}
+      marksLabels.push("No Exams");
+      marksData.push(0);
+    {% endfor %}
 
     const ctxMarks = document.getElementById('marksChartCanvas')?.getContext('2d');
     if (ctxMarks) {
@@ -485,16 +631,18 @@ function renderReportGraphs() {
         data: {
           labels: marksLabels,
           datasets: [{
-            label: 'Marks Percentage (%)',
+            label: 'Marks (%)',
             data: marksData,
             borderColor: '#2563eb',
-            backgroundColor: 'rgba(37, 99, 235, 0.15)',
+            backgroundColor: 'rgba(37, 99, 235, 0.12)',
             borderWidth: 2.5,
             fill: true,
-            tension: 0.3,
+            tension: 0.35,
             pointBackgroundColor: '#1d4ed8',
-            pointRadius: 4,
-            pointHoverRadius: 6,
+            pointBorderColor: '#ffffff',
+            pointBorderWidth: 2,
+            pointRadius: 5,
+            pointHoverRadius: 7,
           }]
         },
         options: {
@@ -521,24 +669,21 @@ function renderReportGraphs() {
         }
       });
     }
+  } else {
+    marksChartInstance.resize();
   }
 
   // 2. Attendance Chart Data
   if (!attChartInstance) {
-    const attLabels = [
-      {% for m in monthly_att_list %}
-        "{{ m.label|escapejs }}",
-      {% empty %}
-        "No Data"
-      {% endfor %}
-    ];
-    const attData = [
-      {% for m in monthly_att_list %}
-        {{ m.pct|default:0 }},
-      {% empty %}
-        0
-      {% endfor %}
-    ];
+    const attLabels = [];
+    const attData = [];
+    {% for m in monthly_att_list %}
+      attLabels.push("{{ m.label|escapejs }}");
+      attData.push({{ m.pct|default:0 }});
+    {% empty %}
+      attLabels.push("No Data");
+      attData.push(0);
+    {% endfor %}
 
     const ctxAtt = document.getElementById('attendanceChartCanvas')?.getContext('2d');
     if (ctxAtt) {
@@ -552,16 +697,16 @@ function renderReportGraphs() {
               label: '75% Required Benchmark',
               data: attLabels.map(() => 75),
               borderColor: '#dc2626',
-              borderWidth: 1.5,
+              borderWidth: 2,
               borderDash: [5, 5],
               pointRadius: 0,
               fill: false
             },
             {
               type: 'bar',
-              label: 'Attendance (%)',
+              label: 'Monthly Attendance (%)',
               data: attData,
-              backgroundColor: attData.map(v => v >= 75 ? 'rgba(22, 163, 74, 0.8)' : 'rgba(234, 88, 12, 0.8)'),
+              backgroundColor: attData.map(v => v >= 75 ? 'rgba(22, 163, 74, 0.85)' : 'rgba(234, 88, 12, 0.85)'),
               borderColor: attData.map(v => v >= 75 ? '#15803d' : '#c2410c'),
               borderWidth: 1,
               borderRadius: 4
@@ -592,15 +737,17 @@ function renderReportGraphs() {
         }
       });
     }
+  } else {
+    attChartInstance.resize();
   }
 }
 
-// Lazy-load PDF iframe only when modal opens
-document.getElementById('viewReportCardModal')?.addEventListener('show.bs.modal', function () {
-  const iframe = document.getElementById('reportCardIframe');
-  if (iframe && iframe.getAttribute('src') === 'about:blank') {
-    iframe.src = iframe.getAttribute('data-src');
-  }
-});
+// Automatically render graphs whenever modal is displayed
+const reportCardModalEl = document.getElementById('viewReportCardModal');
+if (reportCardModalEl) {
+  reportCardModalEl.addEventListener('shown.bs.modal', function () {
+    renderReportGraphs();
+  });
+}
 </script>
 {% endblock %}

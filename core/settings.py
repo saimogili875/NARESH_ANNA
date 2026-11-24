@@ -309,6 +309,7 @@ IP_WHITELIST_EXEMPT_PATHS = ['/healthz', '/whatsapp/webhook/', '/whatsapp/trigge
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 # --- Security & HTTPS Enforcement ---
+X_FRAME_OPTIONS = 'SAMEORIGIN'
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_SSL_REDIRECT = not DEBUG
