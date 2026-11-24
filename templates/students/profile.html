@@ -50,11 +50,16 @@
 
   <!-- Right: Tabs -->
   <div class="col-md-8">
-    <ul class="nav nav-tabs mb-3">
-      <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#attendance">Attendance</a></li>
-      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#marks">Marks</a></li>
-      <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#fees">Fees</a></li>
-    </ul>
+    <div class="d-flex justify-content-between align-items-center border-bottom mb-3 flex-wrap gap-2">
+      <ul class="nav nav-tabs border-bottom-0 mb-0">
+        <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#attendance">Attendance</a></li>
+        <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#marks">Marks</a></li>
+        <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#fees">Fees</a></li>
+      </ul>
+      <a href="{% url 'student_marks_export_pdf' student.pk %}" target="_blank" class="btn btn-outline-danger btn-sm mb-1" title="Export Complete Student Report PDF">
+        <i class="bi bi-file-earmark-pdf me-1"></i> Export PDF
+      </a>
+    </div>
 
     <div class="tab-content">
       <!-- Attendance -->
@@ -154,11 +159,8 @@
       <!-- Marks -->
       <div class="tab-pane" id="marks">
         <div class="card border-0 shadow-sm">
-          <div class="card-header bg-white d-flex justify-content-between align-items-center py-2">
+          <div class="card-header bg-white py-2">
             <span class="fw-bold small">Marks</span>
-            <a href="{% url 'student_marks_export_pdf' student.pk %}" class="btn btn-outline-danger btn-sm">
-              <i class="bi bi-file-earmark-pdf"></i> Export PDF
-            </a>
           </div>
           <div class="card-body p-0">
             {% for entry in exam_rows %}
