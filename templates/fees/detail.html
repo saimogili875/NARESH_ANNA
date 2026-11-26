@@ -167,7 +167,7 @@
               <div class="small text-muted font-monospace" style="font-size:0.75rem;">Ref: {{ p.online_reference }}</div>
             {% endif %}
           </td>
-          <td class="small">{{ p.payment_date|date:"d M Y" }} <span class="text-muted">{{ p.payment_date|time:"h:i A" }}</span></td>
+          <td class="small">{{ p.payment_date|date:"d M Y" }} <span class="text-muted">{{ p.created_at|time:"h:i A" }}</span></td>
           <td class="small">{{ p.collected_by|default:"—" }}</td>
           <td class="small text-muted">{{ p.remarks|default:"—" }}</td>
           <td class="text-nowrap">

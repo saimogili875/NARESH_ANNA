@@ -1,11 +1,11 @@
 <table class="table table-hover mb-0">
   <thead class="bg-light">
-    <tr><th>Employee ID</th><th>Name</th><th>Subject</th><th>Sections</th><th>Phone</th><th>Email</th><th>Joined</th><th></th></tr>
+    <tr><th class="sticky-start-col bg-white">Employee ID</th><th>Name</th><th>Subject</th><th>Sections</th><th>Phone</th><th>Email</th><th>Joined</th><th class="text-end pe-3">Actions</th></tr>
   </thead>
   <tbody>
     {% for f in faculty %}
     <tr>
-      <td class="small text-muted">{{ f.employee_id }}</td>
+      <td class="sticky-start-col bg-white small text-muted font-monospace">{{ f.employee_id }}</td>
       <td class="fw-500">{{ f.name }}</td>
       <td>{{ f.subject }}</td>
       <td>
@@ -18,13 +18,15 @@
       <td class="small">{{ f.phone }}</td>
       <td class="small">{{ f.email }}</td>
       <td class="small">{{ f.date_of_joining|date:"d M Y" }}</td>
-      <td>
-        <a href="{% url 'faculty_detail' f.pk %}" class="btn btn-sm btn-light text-primary" title="View Profile"><i class="bi bi-eye"></i></a>
-        <a href="{% url 'faculty_edit' f.pk %}" class="btn btn-sm btn-light" title="Edit"><i class="bi bi-pencil"></i></a>
-        <form method="post" action="{% url 'faculty_delete' f.pk %}?{{ request.GET.urlencode }}" class="d-inline m-0" onsubmit="return confirm('Remove {{ f.name|escapejs }}?')">
-          {% csrf_token %}
-          <button type="submit" class="btn btn-sm btn-light text-danger"><i class="bi bi-trash"></i></button>
-        </form>
+      <td class="text-end pe-3">
+        <div class="d-inline-flex gap-1">
+          <a href="{% url 'faculty_detail' f.pk %}" class="btn btn-xs btn-outline-primary rounded-circle px-2" title="View Profile" aria-label="View profile for {{ f.name }}"><i class="bi bi-eye"></i></a>
+          <a href="{% url 'faculty_edit' f.pk %}" class="btn btn-xs btn-outline-secondary rounded-circle px-2" title="Edit" aria-label="Edit faculty {{ f.name }}"><i class="bi bi-pencil"></i></a>
+          <form method="post" action="{% url 'faculty_delete' f.pk %}?{{ request.GET.urlencode }}" class="d-inline m-0" onsubmit="return confirm('Remove {{ f.name|escapejs }}?')">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-xs btn-outline-danger rounded-circle px-2" title="Delete" aria-label="Delete faculty {{ f.name }}"><i class="bi bi-trash"></i></button>
+          </form>
+        </div>
       </td>
     </tr>
     {% empty %}

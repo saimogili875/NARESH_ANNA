@@ -8,27 +8,27 @@
   <div class="card-body py-2 px-3">
     <form method="get" class="row g-2 align-items-end">
       <div class="col-12 col-md-4">
-        <label class="form-label small text-muted mb-1 d-md-none fw-semibold">Search</label>
-        <input type="text" name="q" value="{{ request.GET.q }}" class="form-control form-control-sm" placeholder="Search name, admission no, mobile, aadhaar...">
+        <label class="form-label small text-muted mb-1 d-md-none fw-semibold" for="search-input">Search</label>
+        <input type="text" id="search-input" name="q" value="{{ request.GET.q }}" class="form-control form-control-sm" placeholder="Search name, admission no, mobile, aadhaar..." aria-label="Search students by name, admission number, mobile or aadhaar">
       </div>
       <div class="col-6 col-md-2">
-        <label class="form-label small text-muted mb-1 d-md-none fw-semibold">Group</label>
-        <select name="group" class="form-select form-select-sm">
+        <label class="form-label small text-muted mb-1 d-md-none fw-semibold" for="filter-group">Group</label>
+        <select id="filter-group" name="group" class="form-select form-select-sm" aria-label="Filter by Group">
           <option value="">All Groups</option>
           {% for g in groups %}<option value="{{ g.pk }}" {% if request.GET.group == g.pk|stringformat:'s' %}selected{% endif %}>{{ g.name }}</option>{% endfor %}
         </select>
       </div>
       <div class="col-6 col-md-2">
-        <label class="form-label small text-muted mb-1 d-md-none fw-semibold">Year</label>
-        <select name="year" class="form-select form-select-sm">
+        <label class="form-label small text-muted mb-1 d-md-none fw-semibold" for="filter-year">Year</label>
+        <select id="filter-year" name="year" class="form-select form-select-sm" aria-label="Filter by Year">
           <option value="">All Years</option>
           <option value="1" {% if request.GET.year == '1' %}selected{% endif %}>1st Year</option>
           <option value="2" {% if request.GET.year == '2' %}selected{% endif %}>2nd Year</option>
         </select>
       </div>
       <div class="col-6 col-md-2">
-        <label class="form-label small text-muted mb-1 d-md-none fw-semibold">Section</label>
-        <select name="section" class="form-select form-select-sm">
+        <label class="form-label small text-muted mb-1 d-md-none fw-semibold" for="filter-section">Section</label>
+        <select id="filter-section" name="section" class="form-select form-select-sm" aria-label="Filter by Section">
           <option value="">All Sections</option>
           {% for s in sections %}<option value="{{ s.pk }}" {% if request.GET.section == s.pk|stringformat:'s' %}selected{% endif %}>{{ s }}</option>{% endfor %}
         </select>

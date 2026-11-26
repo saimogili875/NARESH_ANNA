@@ -13,8 +13,8 @@
           <div class="d-flex flex-column gap-3">
 
             <div>
-              <label class="form-label form-label-sm fw-semibold mb-1">Group</label>
-              <select name="group" id="groupSel" class="form-select form-select-sm">
+              <label for="groupSel" class="form-label form-label-sm fw-semibold mb-1">Group</label>
+              <select name="group" id="groupSel" class="form-select form-select-sm" aria-label="Filter by Group">
                 <option value="">-- Select --</option>
                 {% for g in groups %}
                 <option value="{{ g.pk }}" {% if g.pk|stringformat:"s" == group_id %}selected{% endif %}>
@@ -26,8 +26,8 @@
             </div>
 
             <div>
-              <label class="form-label form-label-sm fw-semibold mb-1">Category</label>
-              <select name="category" id="categorySel" class="form-select form-select-sm">
+              <label for="categorySel" class="form-label form-label-sm fw-semibold mb-1">Category</label>
+              <select name="category" id="categorySel" class="form-select form-select-sm" aria-label="Filter by Category">
                 <option value="">-- Select --</option>
                 {% for val, label in category_choices %}
                 <option value="{{ val }}" {% if val == category %}selected{% endif %}>{{ label }}</option>
@@ -37,8 +37,8 @@
             </div>
 
             <div>
-              <label class="form-label form-label-sm fw-semibold mb-1">Year</label>
-              <select name="year" id="yearSel" class="form-select form-select-sm">
+              <label for="yearSel" class="form-label form-label-sm fw-semibold mb-1">Year</label>
+              <select name="year" id="yearSel" class="form-select form-select-sm" aria-label="Filter by Year">
                 <option value="">-- All Years --</option>
                 <option value="1" {% if year_val == '1' %}selected{% endif %}>1st Year</option>
                 <option value="2" {% if year_val == '2' %}selected{% endif %}>2nd Year</option>
@@ -46,8 +46,8 @@
             </div>
 
             <div>
-              <label class="form-label form-label-sm fw-semibold mb-1">Section</label>
-              <select name="section" id="sectionSel" class="form-select form-select-sm">
+              <label for="sectionSel" class="form-label form-label-sm fw-semibold mb-1">Section</label>
+              <select name="section" id="sectionSel" class="form-select form-select-sm" aria-label="Filter by Section">
                 <option value="">-- Select Section --</option>
                 {% for s in sections %}
                 <option value="{{ s.pk }}"
@@ -62,8 +62,8 @@
             </div>
 
             <div>
-              <label class="form-label form-label-sm fw-semibold mb-1">Exam</label>
-              <select name="exam" id="examSel" class="form-select form-select-sm">
+              <label for="examSel" class="form-label form-label-sm fw-semibold mb-1">Exam</label>
+              <select name="exam" id="examSel" class="form-select form-select-sm" aria-label="Filter by Exam">
                 <option value="">-- Select --</option>
                 {% for e in exams %}
                 <option value="{{ e.pk }}"

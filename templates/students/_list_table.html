@@ -1,8 +1,8 @@
 <table class="table table-hover align-middle mb-0" style="font-size:0.875rem;">
   <thead>
     <tr>
-      <th style="width:36px" class="select-col d-none"><input type="checkbox" id="selectAll" class="form-check-input"></th>
-      <th>Adm No</th>
+      <th style="width:36px" class="select-col d-none"><input type="checkbox" id="selectAll" class="form-check-input" aria-label="Select all students"></th>
+      <th class="sticky-start-col bg-white">Adm No</th>
       <th>Name</th>
       <th>Father</th>
       <th>Mobile</th>
@@ -15,8 +15,8 @@
   <tbody>
     {% for s in students %}
     <tr>
-      <td class="select-col d-none"><input type="checkbox" class="form-check-input row-check" value="{{ s.pk }}"></td>
-      <td>
+      <td class="select-col d-none"><input type="checkbox" class="form-check-input row-check" value="{{ s.pk }}" aria-label="Select student {{ s.name }}"></td>
+      <td class="sticky-start-col bg-white">
         <span class="fw-bold font-monospace px-2 py-1 rounded editable-cell"
               style="background: rgba(37, 99, 235, 0.1); color: var(--sf-accent); border: 1px solid rgba(37, 99, 235, 0.2);"
               data-pk="{{ s.pk }}" data-field="admission_number" title="Tap to edit">
@@ -26,7 +26,7 @@
       <td>
         <div class="d-flex align-items-center gap-2">
           {% if s.photo %}
-          <img src="{{ s.photo.url }}" width="32" height="32" loading="lazy" decoding="async" style="border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid var(--sf-border);">
+          <img src="{{ s.photo.url }}" alt="Photo of {{ s.name }}" width="32" height="32" loading="lazy" decoding="async" style="border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid var(--sf-border);">
           {% else %}
           <div style="width:32px;height:32px;border-radius:50%;background:rgba(37, 99, 235, 0.1);border:1px solid rgba(37, 99, 235, 0.2);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--sf-accent);">
             <i class="bi bi-person"></i>
@@ -42,12 +42,12 @@
       <td><span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-normal">{{ s.section.name|default:'-' }}</span></td>
       <td class="text-end pe-3">
         <div class="d-inline-flex gap-1">
-          <a href="{% url 'student_profile' s.pk %}" class="btn btn-xs btn-outline-primary rounded-circle px-2" title="View"><i class="bi bi-eye"></i></a>
-          <a href="{% url 'student_edit' s.pk %}" class="btn btn-xs btn-outline-secondary rounded-circle px-2" title="Edit"><i class="bi bi-pencil"></i></a>
-          <a href="{% url 'student_transfer' s.pk %}" class="btn btn-xs btn-outline-secondary rounded-circle px-2" title="Transfer"><i class="bi bi-arrow-left-right"></i></a>
+          <a href="{% url 'student_profile' s.pk %}" class="btn btn-xs btn-outline-primary rounded-circle px-2" title="View" aria-label="View student profile for {{ s.name }}"><i class="bi bi-eye"></i></a>
+          <a href="{% url 'student_edit' s.pk %}" class="btn btn-xs btn-outline-secondary rounded-circle px-2" title="Edit" aria-label="Edit details for {{ s.name }}"><i class="bi bi-pencil"></i></a>
+          <a href="{% url 'student_transfer' s.pk %}" class="btn btn-xs btn-outline-secondary rounded-circle px-2" title="Transfer" aria-label="Transfer {{ s.name }} to another section"><i class="bi bi-arrow-left-right"></i></a>
           <form method="post" action="{% url 'student_delete' s.pk %}?{{ request.GET.urlencode }}" class="d-inline m-0" onsubmit="return confirm('Remove {{ s.name|escapejs }}?')">
             {% csrf_token %}
-            <button type="submit" class="btn btn-xs btn-outline-danger rounded-circle px-2" title="Delete"><i class="bi bi-trash"></i></button>
+            <button type="submit" class="btn btn-xs btn-outline-danger rounded-circle px-2" title="Delete" aria-label="Delete student {{ s.name }}"><i class="bi bi-trash"></i></button>
           </form>
         </div>
       </td>

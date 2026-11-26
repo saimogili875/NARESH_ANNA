@@ -9,16 +9,22 @@ whatsapp_session/
 logs/
 .agents/
 venv/
+# Privacy & Sensitive Media
 media/
+media/**
+receipts/
+students/photos/
 test_*.pdf
 *.pdf
-push_*.sh
-push.log
-*.log
-refactor_script.py
-fix_local_migration_history.py
-*_import_ready.xlsx
-query_script.py
+*.mov
+video.mov
+static/video.mov
+static/videos/
+static/bg-video.mp4
+static/srinri_logo.png
+static/images/srinri_logo.png
+static/freshers_party_2k26.jpg
+
 
 
 

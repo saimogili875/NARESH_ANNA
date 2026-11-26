@@ -1,18 +1,19 @@
 {% extends 'base.html' %}
 
 {% block title %}Select Section — Tap Attendance — Sri NRI Junior College{% endblock %}
+{% block page_title %}Tap Attendance{% endblock %}
 
 {% block content %}
-<div class="container-fluid px-3 py-3">
-    <div class="d-flex align-items-center justify-content-between mb-3 bg-white p-3 rounded-4 shadow-sm border">
+<div class="container-fluid px-2 px-md-3 py-3">
+    <div class="d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3 mb-3 bg-white p-3 rounded-4 shadow-sm border">
         <div>
             <h4 class="fw-bold mb-0 text-dark"><i class="bi bi-hand-index-thumb text-primary me-2"></i>Tap Attendance</h4>
             <span class="text-muted small">Select pending section & date to mark student attendance</span>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <form method="GET" action="{% url 'attendance_tap_sections' %}" class="d-flex align-items-center gap-2">
-                <label for="date-select" class="small fw-semibold text-secondary text-nowrap"><i class="bi bi-calendar3 me-1"></i>Attendance Date:</label>
-                <input type="date" id="date-select" name="date" class="form-control form-control-sm rounded-pill px-3 fw-bold border-primary text-primary shadow-sm" value="{{ selected_date|date:'Y-m-d' }}" onchange="this.form.submit()">
+        <div class="w-100 w-md-auto">
+            <form method="GET" action="{% url 'attendance_tap_sections' %}" class="d-flex flex-wrap align-items-center gap-2">
+                <label for="date-select" class="small fw-semibold text-secondary text-nowrap"><i class="bi bi-calendar3 me-1"></i>Date <span class="fw-normal text-muted">(DD/MM/YYYY)</span>:</label>
+                <input type="date" id="date-select" name="date" class="form-control form-control-sm rounded-pill px-3 fw-bold border-primary text-primary shadow-sm" style="min-width: 150px; max-width: 200px;" value="{{ selected_date|date:'Y-m-d' }}" onchange="this.form.submit()">
             </form>
         </div>
     </div>

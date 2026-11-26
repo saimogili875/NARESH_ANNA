@@ -3,7 +3,8 @@ Shared Section Selection Filter Partial (Group -> Year -> Section)
 {% endcomment %}
 <form method="get" class="row g-2 align-items-center mb-0">
   <div class="col-md-3">
-    <select name="group" id="filter_group" class="form-select form-select-sm" onchange="updateSectionFilter()">
+    <label for="filter_group" class="visually-hidden">Filter by Group</label>
+    <select name="group" id="filter_group" class="form-select form-select-sm" onchange="updateSectionFilter()" aria-label="Filter by Group">
       <option value="">-- All Groups --</option>
       {% for g in groups %}
       <option value="{{ g.pk }}" {% if g.pk|stringformat:"s" == selected_group_id %}selected{% endif %}>
@@ -14,7 +15,8 @@ Shared Section Selection Filter Partial (Group -> Year -> Section)
   </div>
 
   <div class="col-md-2">
-    <select name="year" id="filter_year" class="form-select form-select-sm" onchange="updateSectionFilter()">
+    <label for="filter_year" class="visually-hidden">Filter by Year</label>
+    <select name="year" id="filter_year" class="form-select form-select-sm" onchange="updateSectionFilter()" aria-label="Filter by Year">
       <option value="">-- All Years --</option>
       <option value="1" {% if selected_year == '1' %}selected{% endif %}>1st Year</option>
       <option value="2" {% if selected_year == '2' %}selected{% endif %}>2nd Year</option>
@@ -22,7 +24,8 @@ Shared Section Selection Filter Partial (Group -> Year -> Section)
   </div>
 
   <div class="col-md-4">
-    <select name="section" id="filter_section" class="form-select form-select-sm" onchange="this.form.submit()">
+    <label for="filter_section" class="visually-hidden">Filter by Section</label>
+    <select name="section" id="filter_section" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Filter by Section">
       <option value="">-- Select Section --</option>
       {% for s in sections %}
       <option value="{{ s.pk }}"

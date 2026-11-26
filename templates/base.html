@@ -1,12 +1,13 @@
 {% load dict_filters %}{% load static %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>{% block title %}Sri NRI Junior College{% endblock %}</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'css/brand.css' %}">
 <script>
   (function() {
     const savedTheme = localStorage.getItem('srinri_theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
@@ -442,9 +443,12 @@
 <body>
 
 <!-- Sidebar -->
-<nav id="sidebar">
+<nav id="sidebar" aria-label="Main Navigation">
   <div class="brand">
-    <img src="{% static 'sri_nri_logo.png' %}" alt="SRI NRI Logo" style="width:36px;height:36px;object-fit:contain;border-radius:6px;">
+    <picture>
+      <source srcset="{% static 'images/sri_nri_logo.webp' %}" type="image/webp">
+      <img src="{% static 'sri_nri_logo.png' %}" alt="SRI NRI Logo" width="36" height="36" style="width:36px;height:36px;object-fit:contain;border-radius:6px;">
+    </picture>
     Sri NRI Junior College
   </div>
 
@@ -531,27 +535,62 @@
   </a>
 </nav>
 
-<!-- Main -->
-<div id="main">
+<!-- Main Content Landmark -->
+<main id="main">
   <div class="topbar">
-    <div class="d-flex align-items-center gap-2">
-      <button type="button" onclick="toggleSidebar()" class="btn btn-sm btn-outline-secondary d-md-none me-1" title="Toggle Navigation">
+    <!-- Left: Navigation toggle, back button, and truncated page title -->
+    <div class="d-flex align-items-center gap-2 overflow-hidden flex-nowrap" style="min-width: 0;">
+      <button type="button" onclick="toggleSidebar()" class="btn btn-sm btn-outline-secondary d-md-none flex-shrink-0" title="Toggle Navigation" aria-label="Toggle navigation menu">
         <i class="bi bi-list fs-5"></i>
       </button>
-      <button onclick="history.back()" class="btn btn-sm btn-outline-secondary" title="Go Back" id="backBtn">
+      <button onclick="history.back()" class="btn btn-sm btn-outline-secondary d-none d-md-inline-flex flex-shrink-0" title="Go Back" id="backBtn" aria-label="Go back to previous page">
         <i class="bi bi-arrow-left"></i>
       </button>
-      <h6 class="mb-0 fw-bold">{% block page_title %}Dashboard{% endblock %}</h6>
+      <h1 class="h6 mb-0 fw-bold text-truncate" style="min-width: 0;">
+        {% block page_title %}Dashboard{% endblock %}
+      </h1>
     </div>
-    <div class="d-flex align-items-center gap-3">
+
+    <!-- Right (Desktop >=768px): Theme toggle, user name, role badge -->
+    <div class="d-none d-md-flex align-items-center gap-3 flex-shrink-0">
       <button type="button" id="themeToggleBtn" onclick="toggleDarkMode()"
               class="btn btn-sm d-flex align-items-center gap-2 py-1 px-3 rounded-pill shadow-sm fw-bold border-0"
-              title="Toggle Dark / Light Mode" style="transition: all 0.25s ease;">
+              title="Toggle Dark / Light Mode" aria-label="Toggle Dark / Light Mode" style="transition: all 0.25s ease;">
         <i class="bi bi-moon-stars-fill text-warning fs-6" id="themeIcon"></i>
         <span id="themeLabel" class="small">Dark Mode</span>
       </button>
-      <span class="text-muted small">{{ user.get_full_name|default:user.username }}</span>
+      <span class="text-muted small fw-medium">{{ user.get_full_name|default:user.username }}</span>
       <span class="badge bg-primary">{{ user.get_role_display }}</span>
+    </div>
+
+    <!-- Right (Mobile <768px): Clean User-Menu Dropdown (No wrapping, no clipping) -->
+    <div class="d-md-none flex-shrink-0 dropdown">
+      <button class="btn btn-sm btn-outline-secondary rounded-pill d-flex align-items-center justify-content-center p-0"
+              type="button" id="mobileUserMenuBtn" data-bs-toggle="dropdown" aria-expanded="false"
+              aria-label="User profile and display options" style="width: 36px; height: 36px;">
+        <i class="bi bi-person-circle fs-5"></i>
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end shadow border p-2" aria-labelledby="mobileUserMenuBtn" style="min-width: 220px;">
+        <li class="px-2 py-1 border-bottom mb-2">
+          <div class="fw-bold text-truncate" style="max-width: 190px;">{{ user.get_full_name|default:user.username }}</div>
+          <span class="badge bg-primary mt-1">{{ user.get_role_display }}</span>
+        </li>
+        <li>
+          <button type="button" class="dropdown-item d-flex align-items-center justify-content-between rounded py-2" onclick="toggleDarkMode()" aria-label="Toggle dark mode theme">
+            <span class="d-flex align-items-center gap-2">
+              <i class="bi bi-moon-stars-fill text-warning" id="mobileThemeIcon"></i>
+              <span>Dark Mode</span>
+            </span>
+            <span class="badge bg-secondary-subtle text-secondary small" id="mobileThemeLabel">Off</span>
+          </button>
+        </li>
+        <li><hr class="dropdown-divider my-1"></li>
+        <li>
+          <a class="dropdown-item text-danger d-flex align-items-center gap-2 rounded py-2" href="{% url 'logout' %}">
+            <i class="bi bi-box-arrow-left"></i> Logout
+          </a>
+        </li>
+      </ul>
     </div>
   </div>
 
@@ -559,18 +598,18 @@
   {% if messages %}
   <div class="messages">
     {% for msg in messages %}
-    <div class="alert alert-{% if msg.tags == 'error' %}danger{% else %}{{ msg.tags }}{% endif %} alert-dismissible fade show shadow-sm">
+    <div class="alert alert-{% if msg.tags == 'error' %}danger{% else %}{{ msg.tags }}{% endif %} alert-dismissible fade show shadow-sm" role="alert">
       {{ msg }}
-      <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close notification"></button>
     </div>
     {% endfor %}
   </div>
   {% endif %}
 
-  <div class="page-content">
+  <div class="page-content" style="padding-bottom: 96px;">
     {% block content %}{% endblock %}
   </div>
-</div>
+</main>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 {% block extra_js %}{% endblock %}
@@ -610,6 +649,9 @@ function updateThemeUI(isDark) {
   const btn = document.getElementById('themeToggleBtn');
   const icon = document.getElementById('themeIcon');
   const label = document.getElementById('themeLabel');
+  const mIcon = document.getElementById('mobileThemeIcon');
+  const mLabel = document.getElementById('mobileThemeLabel');
+
   if (btn && icon && label) {
     if (isDark) {
       btn.style.background = '#3b82f6';
@@ -623,6 +665,15 @@ function updateThemeUI(isDark) {
       btn.style.boxShadow = '0 2px 8px rgba(15, 23, 42, 0.2)';
       icon.className = 'bi bi-moon-stars-fill text-amber-400 fs-6';
       label.textContent = 'Dark Mode';
+    }
+  }
+  if (mIcon && mLabel) {
+    if (isDark) {
+      mIcon.className = 'bi bi-sun-fill text-warning';
+      mLabel.textContent = 'On';
+    } else {
+      mIcon.className = 'bi bi-moon-stars-fill text-warning';
+      mLabel.textContent = 'Off';
     }
   }
 }

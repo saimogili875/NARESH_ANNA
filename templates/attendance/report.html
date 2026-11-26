@@ -6,7 +6,8 @@
   <div class="card-body py-2">
     <form method="get" class="row g-2 align-items-center">
       <div class="col-md-3">
-        <select name="section" class="form-select form-select-sm">
+        <label for="rep-section-select" class="visually-hidden">Select Section</label>
+        <select id="rep-section-select" name="section" class="form-select form-select-sm" aria-label="Select Section">
           <option value="">-- Select Section --</option>
           {% for s in sections %}
           <option value="{{ s.pk }}" {% if s.pk|stringformat:"s" == section_id %}selected{% endif %}>
@@ -16,14 +17,16 @@
         </select>
       </div>
       <div class="col-md-2">
-        <select name="month" class="form-select form-select-sm">
+        <label for="rep-month-select" class="visually-hidden">Select Month</label>
+        <select id="rep-month-select" name="month" class="form-select form-select-sm" aria-label="Select Month">
           {% for val, label in months %}
           <option value="{{ val }}" {% if val == month %}selected{% endif %}>{{ label }}</option>
           {% endfor %}
         </select>
       </div>
       <div class="col-md-2">
-        <select name="year" class="form-select form-select-sm">
+        <label for="rep-year-select" class="visually-hidden">Select Year</label>
+        <select id="rep-year-select" name="year" class="form-select form-select-sm" aria-label="Select Year">
           {% for y in years %}
           <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }}</option>
           {% endfor %}

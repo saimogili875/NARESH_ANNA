@@ -66,8 +66,9 @@
                    name="q"
                    class="form-control form-control-sm"
                    placeholder="Enter receipt number (e.g. 1024)…"
+                   aria-label="Enter receipt number to search"
                    autocomplete="off">
-            <button type="submit" class="btn btn-primary btn-sm">Search</button>
+            <button type="submit" class="btn btn-primary btn-sm" aria-label="Search receipt">Search</button>
           </div>
         </div>
         <div class="col-auto text-muted small d-none d-md-inline">
@@ -86,10 +87,12 @@
   <div class="card-body py-2">
     <form method="get" class="row g-2 align-items-center">
       <div class="col-md-3">
-        <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search name, adm no, or receipt no...">
+        <label for="fee-q-input" class="visually-hidden">Search</label>
+        <input type="text" id="fee-q-input" name="q" value="{{ q }}" class="form-control form-control-sm" placeholder="Search name, adm no, or receipt no..." aria-label="Search name, admission number, or receipt number">
       </div>
       <div class="col-md-2">
-        <select name="section" class="form-select form-select-sm">
+        <label for="fee-section-select" class="visually-hidden">Section</label>
+        <select id="fee-section-select" name="section" class="form-select form-select-sm" aria-label="Filter by Section">
           <option value="">All Sections</option>
           {% for s in sections %}
           <option value="{{ s.id }}" {% if section_filter == s.id|stringformat:'s' %}selected{% endif %}>{{ s.group.name }} - {{ s.get_year_display }} - {{ s.name }}</option>
@@ -97,7 +100,8 @@
         </select>
       </div>
       <div class="col-md-3">
-        <select name="fee_type" class="form-select form-select-sm">
+        <label for="fee-type-select" class="visually-hidden">Fee Type</label>
+        <select id="fee-type-select" name="fee_type" class="form-select form-select-sm" aria-label="Filter by Fee Type">
           <option value="">All Fee Types</option>
           <option value="tuition" {% if fee_type_filter == 'tuition' %}selected{% endif %}>Tuition Fee (Core Fee)</option>
           {% for ft in fee_types %}
@@ -106,7 +110,8 @@
         </select>
       </div>
       <div class="col-md-2">
-        <select name="status" class="form-select form-select-sm">
+        <label for="fee-status-select" class="visually-hidden">Status</label>
+        <select id="fee-status-select" name="status" class="form-select form-select-sm" aria-label="Filter by Fee Status">
           <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Pending Fees</option>
           <option value="not_started" {% if status_filter == 'not_started' %}selected{% endif %}>Not Started</option>
           <option value="partial" {% if status_filter == 'partial' %}selected{% endif %}>Partial Paid</option>
@@ -137,7 +142,8 @@
     <form method="get" action="{% url 'fee_export' %}" class="row g-2 align-items-center">
       <div class="col-auto"><span class="fw-bold small text-muted">Export:</span></div>
       <div class="col-md-3">
-        <select name="section" class="form-select form-select-sm">
+        <label for="export-section" class="visually-hidden">Export Section</label>
+        <select id="export-section" name="section" class="form-select form-select-sm" aria-label="Select section for export">
           <option value="">All Sections</option>
           {% for s in sections %}
           <option value="{{ s.pk }}">{{ s.group.name }} - Yr{{ s.year }} {{ s.name }}</option>
@@ -145,7 +151,8 @@
         </select>
       </div>
       <div class="col-md-2">
-        <select name="year" class="form-select form-select-sm">
+        <label for="export-year" class="visually-hidden">Export Year</label>
+        <select id="export-year" name="year" class="form-select form-select-sm" aria-label="Select year for export">
           <option value="">All Years</option>
           <option value="1">1st Year</option>
           <option value="2">2nd Year</option>

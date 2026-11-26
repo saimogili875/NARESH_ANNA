@@ -9,7 +9,8 @@
   <div class="card-body py-2">
     <form method="get" class="row g-2 align-items-center">
       <div class="col-md-4">
-        <select name="section" class="form-select form-select-sm" onchange="this.form.submit()">
+        <label for="att-section-select" class="visually-hidden">Select Section</label>
+        <select id="att-section-select" name="section" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Select Section">
           <option value="">-- Select Section --</option>
           {% for s in sections %}
           <option value="{{ s.pk }}" {% if s.pk|stringformat:"s" == section_id %}selected{% endif %}>
@@ -19,7 +20,8 @@
         </select>
       </div>
       <div class="col-md-3">
-        <input type="date" name="date" value="{{ selected_date|date:'Y-m-d' }}" class="form-control form-control-sm" onchange="this.form.submit()">
+        <label for="att-date-input" class="visually-hidden">Attendance Date</label>
+        <input type="date" id="att-date-input" name="date" value="{{ selected_date|date:'Y-m-d' }}" class="form-control form-control-sm" onchange="this.form.submit()" aria-label="Attendance Date">
       </div>
       <div class="col-auto d-flex gap-2">
         <a href="{% url 'attendance_report' %}" class="btn btn-outline-primary btn-sm">

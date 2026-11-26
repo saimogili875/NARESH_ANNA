@@ -1,6 +1,6 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rozha+One&family=Hind:wght@400;500;600;700&family=Cormorant+Garamond:ital@1&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'css/brand.css' %}">
 <style>
   :root{
     --maroon-deep:#5C1626;
@@ -386,39 +387,86 @@
 
   @media (max-width: 768px){
     html, body {
-      height: auto;
+      height: 100%;
       min-height: 100%;
     }
     body {
-      display: block;
-      padding: 12px 12px 32px;
-      align-items: flex-start;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
       justify-content: flex-start;
+      padding: 8px 8px 16px;
     }
     .stage { 
       grid-template-columns: 1fr; 
       margin: 0 auto; 
       width: 100%;
       border-radius: 14px;
+      max-height: calc(100vh - 16px);
+      overflow-y: auto;
     }
-    /* Header / Logo comes FIRST at the top of the mobile screen */
+    /* Shorten hero on mobile to under 30% of the screen (~120px) */
     .temple-panel { 
       order: 1;
-      min-height: 360px; 
-      padding: 40px 20px 32px; 
+      min-height: auto !important;
+      height: 18vh !important;
+      max-height: 125px !important;
+      padding: 10px 16px 8px !important; 
+      justify-content: center !important;
     }
-    /* Login Form comes SECOND on scroll down */
-    .form-panel { 
-      order: 2;
-      padding: 32px 20px; 
-    }
-    .eyebrow {
-      font-size: 11px;
-      margin-bottom: 8px;
+    .temple-panel .eyebrow,
+    .temple-panel .temple-sub,
+    .temple-panel .temple-foot,
+    .temple-panel .gopuram-wrap {
+      display: none !important;
     }
     .temple-title {
-      font-size: 26px;
-      margin-bottom: 8px;
+      font-size: 19px !important;
+      margin-bottom: 0 !important;
+      line-height: 1.2 !important;
+    }
+    /* Login Form comes SECOND */
+    .form-panel { 
+      order: 2;
+      padding: 16px 18px 20px !important; 
+    }
+    .brand-row {
+      margin-bottom: 8px !important;
+      gap: 10px !important;
+    }
+    h1.form-title {
+      font-size: 20px !important;
+      margin-bottom: 2px !important;
+    }
+    .form-hint {
+      font-size: 13px !important;
+      margin-bottom: 10px !important;
+    }
+    .field {
+      margin-bottom: 10px !important;
+    }
+    .field label {
+      font-size: 12.5px !important;
+      margin-bottom: 3px !important;
+    }
+    .field input {
+      padding: 8px 12px !important;
+      font-size: 14px !important;
+      height: 40px !important;
+    }
+    .captcha-row {
+      margin-top: 2px !important;
+    }
+    .row-between {
+      margin: 8px 0 !important;
+    }
+    .login-btn {
+      margin-top: 8px !important;
+      padding: 10px !important;
+      min-height: 44px !important;
+    }
+    .divider, .footnote {
+      display: none !important;
     }
   }
 
@@ -434,13 +482,19 @@
 
 <div class="paisley-field"></div>
 
-<div class="stage">
+<main class="stage">
 
   <!-- ===== LEFT PANEL: animated temple gopuram ===== -->
   <div class="temple-panel">
-    <video id="bgVideo" class="bg-video" autoplay loop muted playsinline preload="auto">
+    <video id="bgVideo" class="bg-video" autoplay loop muted playsinline preload="none" poster="{% static 'images/hero_poster.jpg' %}">
       <source src="{% static 'welcome.mp4' %}" type="video/mp4">
     </video>
+    <div style="margin-bottom:8px;z-index:2;position:relative;">
+      <picture>
+        <source srcset="{% static 'images/sri_nri_logo.webp' %}" type="image/webp">
+        <img src="{% static 'sri_nri_logo.png' %}" alt="Sri NRI Logo" width="48" height="48" style="width:48px;height:48px;object-fit:contain;border-radius:8px;filter:drop-shadow(0 2px 8px rgba(0,0,0,0.4));">
+      </picture>
+    </div>
     <div class="eyebrow">Sri Vigneswara Educational Society</div>
     <div class="temple-title">Sri NRI Junior<br>College</div>
     <div class="temple-sub">— knowledge is the true ornament —</div>
@@ -455,7 +509,12 @@
     </svg>
 
     <div class="brand-row">
-      <div class="brand-mark">S</div>
+      <div class="brand-mark" style="background:transparent;box-shadow:none;display:flex;align-items:center;justify-content:center;width:44px;height:44px;">
+        <picture>
+          <source srcset="{% static 'images/sri_nri_logo.webp' %}" type="image/webp">
+          <img src="{% static 'sri_nri_logo.png' %}" alt="Sri NRI Junior College logo" width="40" height="40" style="width:100%;height:100%;object-fit:contain;border-radius:8px;">
+        </picture>
+      </div>
       <div class="brand-text">Sri NRI<b>Student &amp; Staff Portal</b></div>
     </div>
 
@@ -518,7 +577,7 @@
     <p class="footnote">Contact your section coordinator for login assistance.</p>
   </div>
 
-</div>
+</main>
 
 <script>
 (function() {
