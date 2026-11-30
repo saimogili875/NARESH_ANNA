@@ -172,19 +172,25 @@ def exam_list(request):
 
     if selected_section:
         sec_year = selected_section.year
+        section_marked_exam_ids = set(
+            Mark.objects.filter(exam__in=all_exams, student__section=selected_section).values_list('exam_id', flat=True)
+        )
         all_exams = [
             e for e in all_exams
             if (not e.group_id or e.group_id == selected_section.group_id)
-            and (get_exam_year(e) is None or get_exam_year(e) == sec_year)
+            and (get_exam_year(e) is None or get_exam_year(e) == sec_year or e.id in section_marked_exam_ids)
         ]
     else:
         if group_id and group_id != 'all':
             all_exams = [e for e in all_exams if not e.group_id or str(e.group_id) == str(group_id)]
         if year_val and str(year_val).isdigit():
             y_int = int(year_val)
+            year_marked_exam_ids = set(
+                Mark.objects.filter(exam__in=all_exams, student__section__year=y_int).values_list('exam_id', flat=True)
+            )
             all_exams = [
                 e for e in all_exams
-                if get_exam_year(e) is None or get_exam_year(e) == y_int
+                if get_exam_year(e) is None or get_exam_year(e) == y_int or e.id in year_marked_exam_ids
             ]
 
     categories_qs = ExamCategory.objects.all()
@@ -456,7 +462,8 @@ def marks_entry(request, exam_id):
 
     exam_year = get_exam_year(exam)
     if exam_year:
-        sections = sections.filter(year=exam_year)
+        marked_section_ids = set(Mark.objects.filter(exam=exam).values_list('student__section_id', flat=True))
+        sections = sections.filter(models.Q(year=exam_year) | models.Q(id__in=marked_section_ids))
 
     groups = Group.objects.all().order_by('name')
 
@@ -476,7 +483,8 @@ def marks_entry(request, exam_id):
 
     if section_id and str(section_id).isdigit():
         sec_candidate = get_object_or_404(Section, pk=section_id)
-        if exam_year and sec_candidate.year != exam_year:
+        has_existing_marks = Mark.objects.filter(exam=exam, student__section=sec_candidate).exists()
+        if exam_year and sec_candidate.year != exam_year and not has_existing_marks:
             messages.warning(
                 request,
                 f"This exam is set for Year {exam_year} only. Section '{sec_candidate.name}' is Year {sec_candidate.year}."
@@ -501,7 +509,8 @@ def marks_entry(request, exam_id):
     if request.method == 'POST':
         sid = request.POST.get('section_id')
         sec = get_object_or_404(Section, pk=sid)
-        if exam_year and sec.year != exam_year:
+        has_existing_marks = Mark.objects.filter(exam=exam, student__section=sec).exists()
+        if exam_year and sec.year != exam_year and not has_existing_marks:
             messages.error(request, f"Cannot save marks: This exam is only for Year {exam_year}.")
             return redirect(f'/marks/exam/{exam_id}/entry/')
         if not _section_allowed(request.user, sid):
