@@ -20,8 +20,18 @@
       {% csrf_token %}
 
       <div class="mb-3">
+        <label class="form-label fw-bold">Target Year <span class="text-danger">*</span></label>
+        <select name="target_year" class="form-select">
+          <option value="both" {% if current_year == 'both' %}selected{% endif %}>Both (1st & 2nd Year)</option>
+          <option value="1" {% if current_year == '1' %}selected{% endif %}>1st Year Only</option>
+          <option value="2" {% if current_year == '2' %}selected{% endif %}>2nd Year Only</option>
+        </select>
+        <div class="form-text">Choose whether this exam applies to 1st Year, 2nd Year, or Both Years.</div>
+      </div>
+
+      <div class="mb-3">
         <label class="form-label fw-bold">Specific Exam Title / Number <span class="text-muted small">(Optional)</span></label>
-        <input type="text" name="custom_name" class="form-control" value="{{ exam.custom_name }}" placeholder="e.g. Weekly Test 1, Unit Test 2">
+        <input type="text" name="custom_name" class="form-control" value="{{ cleaned_custom_name|default:exam.custom_name }}" placeholder="e.g. Weekly Test 1, Unit Test 2">
         <div class="form-text">Enter a specific title or number for this exam. If left blank, defaults to {{ exam.exam_type.name }}.</div>
       </div>
 

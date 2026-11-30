@@ -8,6 +8,54 @@ from students.models import Student
 from accounts.models import Section, AcademicYear, Group
 from accounts.decorators import all_roles_required, admin_faculty_required, admin_required
 from accounts.utils import _get_faculty_sections, _section_allowed
+import re
+
+def is_subject_allowed_for_group(subject_name, group_code):
+    """
+    Returns True if subject_name belongs to group_code (MPC, BIPC, CEC, MEC).
+    Languages (English, Sanskrit, Telugu, Hindi, etc.) are always allowed.
+    """
+    if not group_code:
+        return True
+    code = str(group_code).upper().strip()
+    name = str(subject_name).lower().strip()
+
+    incompatible = {
+        'MPC': ['botan', 'boton', 'zool', 'biolog', 'civic', 'econom', 'commerc', 'account'],
+        'BIPC': ['math', 'civic', 'econom', 'commerc', 'account'],
+        'CEC': ['math', 'physic', 'chemist', 'botan', 'boton', 'zool', 'biolog'],
+        'MEC': ['physic', 'chemist', 'botan', 'boton', 'zool', 'biolog', 'civic'],
+    }
+
+    banned_keywords = incompatible.get(code, [])
+    for kw in banned_keywords:
+        if kw in name:
+            return False
+    return True
+
+def get_exam_year(exam):
+    """
+    Returns 1 for 1st Year, 2 for 2nd Year, None for Both / Not specified.
+    """
+    if not exam:
+        return None
+    name = (exam.custom_name or '').lower()
+    if '[1st year]' in name or '1st year' in name or '[year 1]' in name:
+        return 1
+    if '[2nd year]' in name or '2nd year' in name or '[year 2]' in name:
+        return 2
+    return None
+
+def format_exam_custom_name(raw_name, target_year):
+    """
+    Apply or strip the [1st Year] / [2nd Year] tag cleanly on custom_name.
+    """
+    cleaned = re.sub(r'\[(1st|2nd)\s+Year\]\s*', '', raw_name or '', flags=re.IGNORECASE).strip()
+    if str(target_year) == '1':
+        return f"[1st Year] {cleaned}" if cleaned else "[1st Year]"
+    elif str(target_year) == '2':
+        return f"[2nd Year] {cleaned}" if cleaned else "[2nd Year]"
+    return cleaned
 
 def get_subjects_for_exam(exam):
     """Return the subject list to use for marks entry/report for this exam."""
@@ -16,8 +64,17 @@ def get_subjects_for_exam(exam):
         if hasattr(exam, 'excluded_subjects'):
             excluded_ids = set(exam.excluded_subjects.values_list('id', flat=True))
             if excluded_ids:
-                return [s for s in all_subs if s.id not in excluded_ids]
-        return all_subs
+                all_subs = [s for s in all_subs if s.id not in excluded_ids]
+
+        # Group-based safety filter: keep valid subjects or any subject with marks already recorded
+        marked_sub_ids = set(Mark.objects.filter(exam=exam).values_list('subject_id', flat=True))
+        group_code = getattr(exam.group, 'code', '')
+
+        filtered = []
+        for s in all_subs:
+            if s.id in marked_sub_ids or is_subject_allowed_for_group(s.name, group_code):
+                filtered.append(s)
+        return filtered
     return []
 
 def filter_subjects_for_user(request, subjects):
@@ -39,15 +96,24 @@ def get_section_completion_status(exam, user=None):
     """Return section completion status list for every Section allowed for user under exam.group."""
     subjects = get_subjects_for_exam(exam)
     total_subjects_count = len(subjects)
+    exam_year = get_exam_year(exam)
     if user:
         sections_qs = _get_faculty_sections(user)
         if exam.group_id:
             sections_qs = sections_qs.filter(group=exam.group)
+        if exam_year:
+            sections_qs = sections_qs.filter(year=exam_year)
         sections = list(sections_qs.select_related('group'))
     elif exam.group_id:
-        sections = list(Section.objects.filter(group=exam.group).select_related('group'))
+        sections_qs = Section.objects.filter(group=exam.group)
+        if exam_year:
+            sections_qs = sections_qs.filter(year=exam_year)
+        sections = list(sections_qs.select_related('group'))
     else:
-        sections = list(Section.objects.all().select_related('group'))
+        sections_qs = Section.objects.all()
+        if exam_year:
+            sections_qs = sections_qs.filter(year=exam_year)
+        sections = list(sections_qs.select_related('group'))
 
     locks = MarksEntryLock.objects.filter(exam=exam, subject__in=subjects, is_locked=True)
     section_locks_map = {}
@@ -146,13 +212,19 @@ def exam_add(request):
         gco_data.setdefault(g_pk, []).append(c_pk)
 
     for cat in categories_qs.prefetch_related('subjects'):
-        ss_data[str(cat.id)] = [{'id': sub.id, 'name': sub.name} for sub in cat.subjects.all()]
+        all_cat_subs = list(cat.subjects.all())
+        for g in groups:
+            filtered = [s for s in all_cat_subs if is_subject_allowed_for_group(s.name, g.code)]
+            ss_data[f"{cat.id}_{g.pk}"] = [{'id': sub.id, 'name': sub.name} for sub in filtered]
+        ss_data[str(cat.id)] = [{'id': sub.id, 'name': sub.name} for sub in all_cat_subs]
         
     exam_types_js = [[str(et.id), et.name] for et in exam_types]
 
     if request.method == 'POST':
         exam_type_id = request.POST.get('exam_type')
-        custom_name = request.POST.get('custom_name', '').strip()
+        raw_custom_name = request.POST.get('custom_name', '').strip()
+        target_year = request.POST.get('target_year', 'both')
+        custom_name = format_exam_custom_name(raw_custom_name, target_year)
         group_id = request.POST.get('group_id')
         category_id = request.POST.get('category')
 
@@ -184,7 +256,7 @@ def exam_add(request):
                     })
 
                 if Exam.objects.filter(
-                    exam_type=exam_type, academic_year=active_year, group=group, category=category, date=exam_date
+                    exam_type=exam_type, academic_year=active_year, group=group, category=category, date=exam_date, custom_name=custom_name
                 ).exists():
                     messages.error(request, 'An exam with these details already exists.')
                     return render(request, 'marks/exam_form.html', {
@@ -196,15 +268,22 @@ def exam_add(request):
                         'fixed_subject_max_marks': {str(c.id): {} for c in categories_qs if c.is_fixed_marks},
                     })
 
-                subjects = list(category.subjects.all())
-                if not subjects:
-                    messages.error(request, f'Category "{category.name}" has no subjects attached. Please configure subjects in Admin first.')
+                all_cat_subs = list(category.subjects.all())
+                valid_subs = [s for s in all_cat_subs if is_subject_allowed_for_group(s.name, group.code)]
+                other_stream_sub_ids = [str(s.id) for s in all_cat_subs if s not in valid_subs]
+
+                user_excluded_ids = request.POST.getlist('excluded_subjects')
+                all_excluded_sub_ids = set(user_excluded_ids + other_stream_sub_ids)
+
+                active_subs = [s for s in valid_subs if str(s.id) not in set(user_excluded_ids)]
+                if not active_subs:
+                    messages.error(request, f'Category "{category.name}" has no active subjects for group "{group.name}".')
                 else:
                     subject_max_inputs = {}
                     if category.is_fixed_marks:
-                        overall_max = 100 * len(subjects) # simple default for now, can be adjusted
+                        overall_max = 100 * len(active_subs)
                     else:
-                        for subject in subjects:
+                        for subject in active_subs:
                             val = request.POST.get(f'subject_max_{subject.name}', '').strip()
                             try:
                                 subject_max_inputs[subject] = int(val) if val else 100
@@ -222,9 +301,8 @@ def exam_add(request):
                         max_marks=overall_max,
                     )
 
-                    excluded_sub_ids = request.POST.getlist('excluded_subjects')
-                    if excluded_sub_ids:
-                        exam.excluded_subjects.set(excluded_sub_ids)
+                    if all_excluded_sub_ids:
+                        exam.excluded_subjects.set(all_excluded_sub_ids)
 
                     if not category.is_fixed_marks:
                         for subject, sub_max in subject_max_inputs.items():
@@ -253,22 +331,36 @@ def exam_edit(request, exam_id):
     active_year = AcademicYear.objects.filter(is_active=True).first()
     exam = get_object_or_404(Exam, pk=exam_id)
     all_category_subjects = list(exam.category.subjects.all())
+    group_code = getattr(exam.group, 'code', '')
+
+    marked_sub_ids = set(Mark.objects.filter(exam=exam).values_list('subject_id', flat=True))
+
+    # Subjects allowed for this group OR that already have marks recorded in past data
+    valid_subjects = [
+        s for s in all_category_subjects
+        if s.id in marked_sub_ids or is_subject_allowed_for_group(s.name, group_code)
+    ]
+    other_stream_sub_ids = [s.id for s in all_category_subjects if s not in valid_subjects]
+
+    current_year = get_exam_year(exam)
+    cleaned_custom_name = re.sub(r'\[(1st|2nd)\s+Year\]\s*', '', exam.custom_name or '', flags=re.IGNORECASE).strip()
 
     if request.method == 'POST':
-        custom_name = request.POST.get('custom_name', '').strip()
+        raw_custom_name = request.POST.get('custom_name', '').strip()
+        target_year = request.POST.get('target_year', 'both')
         exam_date = request.POST.get('date')
 
-        if custom_name is not None:
-            exam.custom_name = custom_name
+        exam.custom_name = format_exam_custom_name(raw_custom_name, target_year)
         if exam_date:
             exam.date = exam_date
 
-        excluded_sub_ids = [int(i) for i in request.POST.getlist('excluded_subjects') if str(i).isdigit()]
-        exam.excluded_subjects.set(excluded_sub_ids)
+        user_excluded_ids = [int(i) for i in request.POST.getlist('excluded_subjects') if str(i).isdigit()]
+        final_excluded_ids = set(user_excluded_ids + other_stream_sub_ids)
+        exam.excluded_subjects.set(final_excluded_ids)
         exam.save()
 
         # Update max marks for included subjects
-        active_subjects = [s for s in all_category_subjects if s.id not in set(excluded_sub_ids)]
+        active_subjects = [s for s in valid_subjects if s.id not in set(user_excluded_ids)]
         if not exam.category.is_fixed_marks and active_subjects:
             subject_max_inputs = {}
             for subject in active_subjects:
@@ -296,9 +388,11 @@ def exam_edit(request, exam_id):
     return render(request, 'marks/exam_edit.html', {
         'exam': exam,
         'active_year': active_year,
-        'subjects': all_category_subjects,
+        'subjects': valid_subjects,
         'excluded_subject_ids': excluded_subject_ids,
         'existing_max_marks': existing_max_marks,
+        'current_year': str(current_year) if current_year else 'both',
+        'cleaned_custom_name': cleaned_custom_name,
     })
 
 
@@ -341,6 +435,10 @@ def marks_entry(request, exam_id):
         sections = all_allowed_sections.filter(group=exam.group)
     else:
         sections = all_allowed_sections
+
+    exam_year = get_exam_year(exam)
+    if exam_year:
+        sections = sections.filter(year=exam_year)
 
     groups = Group.objects.all().order_by('name')
 
@@ -480,6 +578,10 @@ def marks_whatsapp_send(request, exam_id):
         sections = all_allowed_sections.filter(group=exam.group)
     else:
         sections = all_allowed_sections
+
+    exam_year = get_exam_year(exam)
+    if exam_year:
+        sections = sections.filter(year=exam_year)
     groups = Group.objects.all().order_by('name')
 
     filtered_statuses = statuses

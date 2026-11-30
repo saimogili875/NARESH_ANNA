@@ -27,9 +27,20 @@
         </select>
       </div>
 
+      <!-- STEP 1b: Target Year -->
+      <div class="mb-3" id="targetYearSection" style="display:none">
+        <label class="form-label fw-bold">b. Target Year <span class="text-danger">*</span></label>
+        <select name="target_year" id="targetYearSelect" class="form-select">
+          <option value="both" selected>Both (1st & 2nd Year)</option>
+          <option value="1">1st Year Only</option>
+          <option value="2">2nd Year Only</option>
+        </select>
+        <div class="form-text">Choose whether this exam applies to 1st Year, 2nd Year, or Both Years.</div>
+      </div>
+
       <!-- STEP 2: Exam Type (Application) — shown based on group -->
       <div class="mb-3" id="categorySection" style="display:none">
-        <label class="form-label fw-bold">b. Exam Application <span class="text-danger">*</span></label>
+        <label class="form-label fw-bold">c. Exam Application <span class="text-danger">*</span></label>
         <div id="categoryButtons" class="d-flex flex-wrap gap-2"></div>
         <input type="hidden" name="category" id="categoryInput">
         <div class="form-text" id="subjectPreview" style="margin-top:6px"></div>
@@ -37,7 +48,7 @@
 
       <!-- STEP 3: Exam Name — ends with selected category -->
       <div class="mb-3" id="examNameSection" style="display:none">
-        <label class="form-label fw-bold">c. Exam Name <span class="text-danger">*</span></label>
+        <label class="form-label fw-bold">d. Exam Name <span class="text-danger">*</span></label>
         <select name="exam_type" id="examTypeSelect" class="form-select" required onchange="onExamTypeChange()">
         </select>
         <div class="form-text">Exam name will include the selected application name.</div>
@@ -53,7 +64,7 @@
 
       <!-- STEP 4: Date -->
       <div class="mb-3" id="dateSection" style="display:none">
-        <label class="form-label fw-bold">d. Date <span class="text-danger">*</span></label>
+        <label class="form-label fw-bold">e. Date <span class="text-danger">*</span></label>
         <input type="date" name="date" class="form-control" required>
       </div>
 
@@ -136,6 +147,7 @@ function onGroupChange() {
   // Reset all downstream
   selectedCategory = '';
   document.getElementById('categoryInput').value = '';
+  document.getElementById('targetYearSection').style.display = groupPk ? 'block' : 'none';
   document.getElementById('categorySection').style.display = groupPk ? 'block' : 'none';
   document.getElementById('examNameSection').style.display = 'none';
   document.getElementById('dateSection').style.display = 'none';
@@ -183,7 +195,8 @@ function onCategorySelect(cat, groupCode) {
   selectedCategory = cat;
   document.getElementById('categoryInput').value = cat;
 
-  const rawSubjects = SS[cat] || [];
+  const key = cat + '_' + groupCode;
+  const rawSubjects = SS[key] || SS[cat] || [];
   const subjects = rawSubjects.map(s => (typeof s === 'string' ? {id: s, name: s} : s));
 
   if (!subjects.length) {
