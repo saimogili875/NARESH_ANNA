@@ -39,10 +39,12 @@ def get_exam_year(exam):
     """
     if not exam:
         return None
-    name = (exam.custom_name or '').lower()
-    if '[1st year]' in name or '1st year' in name or '[year 1]' in name:
+    if hasattr(exam, 'target_year') and exam.target_year is not None:
+        return exam.target_year
+    name = (getattr(exam, 'custom_name', '') or '').lower()
+    if '[1st year]' in name or '1st year' in name or '[year 1]' in name or '1st yr' in name or 'junior' in name or 'inter 1' in name:
         return 1
-    if '[2nd year]' in name or '2nd year' in name or '[year 2]' in name:
+    if '[2nd year]' in name or '2nd year' in name or '[year 2]' in name or '2nd yr' in name or 'senior' in name or 'inter 2' in name:
         return 2
     return None
 
@@ -169,9 +171,21 @@ def exam_list(request):
     )
 
     if selected_section:
-        all_exams = [e for e in all_exams if not e.group_id or e.group_id == selected_section.group_id]
-    elif group_id and group_id != 'all':
-        all_exams = [e for e in all_exams if not e.group_id or str(e.group_id) == str(group_id)]
+        sec_year = selected_section.year
+        all_exams = [
+            e for e in all_exams
+            if (not e.group_id or e.group_id == selected_section.group_id)
+            and (get_exam_year(e) is None or get_exam_year(e) == sec_year)
+        ]
+    else:
+        if group_id and group_id != 'all':
+            all_exams = [e for e in all_exams if not e.group_id or str(e.group_id) == str(group_id)]
+        if year_val and str(year_val).isdigit():
+            y_int = int(year_val)
+            all_exams = [
+                e for e in all_exams
+                if get_exam_year(e) is None or get_exam_year(e) == y_int
+            ]
 
     categories_qs = ExamCategory.objects.all()
     exam_boxes = []
@@ -350,7 +364,11 @@ def exam_edit(request, exam_id):
         target_year = request.POST.get('target_year', 'both')
         exam_date = request.POST.get('date')
 
-        exam.custom_name = format_exam_custom_name(raw_custom_name, target_year)
+        if not raw_custom_name and target_year != 'both':
+            et_name = exam.exam_type.name if exam.exam_type else 'Exam'
+            exam.custom_name = format_exam_custom_name(et_name, target_year)
+        else:
+            exam.custom_name = format_exam_custom_name(raw_custom_name, target_year)
         if exam_date:
             exam.date = exam_date
 
@@ -457,23 +475,35 @@ def marks_entry(request, exam_id):
     locked_map = {}
 
     if section_id and str(section_id).isdigit():
-        selected_section = get_object_or_404(Section, pk=section_id)
-        if getattr(request.user, 'role', None) == 'faculty' and not request.user.is_superuser:
-            if not _section_allowed(request.user, selected_section.pk):
-                messages.error(request, 'Access denied: You are not assigned to this section.')
-                return redirect('exam_list')
-        if not group_id and selected_section.group_id:
-            group_id = str(selected_section.group_id)
-        if not year_val and selected_section.year:
-            year_val = str(selected_section.year)
+        sec_candidate = get_object_or_404(Section, pk=section_id)
+        if exam_year and sec_candidate.year != exam_year:
+            messages.warning(
+                request,
+                f"This exam is set for Year {exam_year} only. Section '{sec_candidate.name}' is Year {sec_candidate.year}."
+            )
+            selected_section = None
+            section_id = ''
+        else:
+            selected_section = sec_candidate
+            if getattr(request.user, 'role', None) == 'faculty' and not request.user.is_superuser:
+                if not _section_allowed(request.user, selected_section.pk):
+                    messages.error(request, 'Access denied: You are not assigned to this section.')
+                    return redirect('exam_list')
+            if not group_id and selected_section.group_id:
+                group_id = str(selected_section.group_id)
+            if not year_val and selected_section.year:
+                year_val = str(selected_section.year)
 
-        locks = MarksEntryLock.objects.filter(exam=exam, section=selected_section, subject__in=subjects)
-        locked_subject_ids = set(locks.filter(is_locked=True).values_list('subject_id', flat=True))
-        locked_map = {sub.id: (sub.id in locked_subject_ids) for sub in subjects}
+            locks = MarksEntryLock.objects.filter(exam=exam, section=selected_section, subject__in=subjects)
+            locked_subject_ids = set(locks.filter(is_locked=True).values_list('subject_id', flat=True))
+            locked_map = {sub.id: (sub.id in locked_subject_ids) for sub in subjects}
 
     if request.method == 'POST':
         sid = request.POST.get('section_id')
         sec = get_object_or_404(Section, pk=sid)
+        if exam_year and sec.year != exam_year:
+            messages.error(request, f"Cannot save marks: This exam is only for Year {exam_year}.")
+            return redirect(f'/marks/exam/{exam_id}/entry/')
         if not _section_allowed(request.user, sid):
             messages.error(request, 'Access denied: You are not assigned to this section.')
             return redirect(f'/marks/exam/{exam_id}/entry/')
@@ -827,6 +857,17 @@ def marks_report(request):
             if eff_category:
                 exam_qs = exam_qs.filter(category_id=eff_category)
             all_exams_list = list(exam_qs)
+            if selected_section and selected_section.year:
+                all_exams_list = [
+                    e for e in all_exams_list
+                    if get_exam_year(e) is None or get_exam_year(e) == selected_section.year
+                ]
+            elif year_val and str(year_val).isdigit():
+                y_target = int(year_val)
+                all_exams_list = [
+                    e for e in all_exams_list
+                    if get_exam_year(e) is None or get_exam_year(e) == y_target
+                ]
 
             all_marks = Mark.objects.filter(exam__in=all_exams_list, student__in=students)
             exam_total_map = {}

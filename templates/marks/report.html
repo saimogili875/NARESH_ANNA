@@ -68,7 +68,8 @@
                 {% for e in exams %}
                 <option value="{{ e.pk }}"
                         data-group="{{ e.group_id }}"
-                        data-category="{{ e.category }}"
+                        data-category="{{ e.category_id }}"
+                        data-year="{{ e.target_year|default:'' }}"
                         {% if e.pk|stringformat:"s" == exam_id %}selected{% endif %}>
                   {{ e.display_name }} ({{ e.date|date:"d M Y" }})
                 </option>
@@ -277,15 +278,17 @@
       }
     }
 
-    // --- Exam dropdown: filter by group AND category ---
+    // --- Exam dropdown: filter by group, category AND year ---
     if (examSel) {
       const activeCat = categorySel ? categorySel.value : '';
       const filterExamByCat = activeCat && activeCat !== 'all';
       Array.from(examSel.options).forEach(opt => {
         if (!opt.value || opt.value === 'all') return;
+        const examYear = opt.dataset.year;
         const groupOk = !filterByGroup   || opt.dataset.group    === gId;
         const catOk   = !filterExamByCat || opt.dataset.category === activeCat;
-        const ok = groupOk && catOk;
+        const yearOk  = !filterByYear    || !examYear            || examYear === yVal;
+        const ok = groupOk && catOk && yearOk;
         opt.hidden = !ok; opt.disabled = !ok;
       });
       if (examSel.value && examSel.value !== 'all' && examSel.selectedOptions[0]?.hidden) {

@@ -73,6 +73,15 @@ class Exam(models.Model):
             return self.custom_name
         return self.exam_type.name
 
+    @property
+    def target_year(self):
+        name = (self.custom_name or '').lower()
+        if '[1st year]' in name or '1st year' in name or '[year 1]' in name or '1st yr' in name or 'junior' in name or 'inter 1' in name:
+            return 1
+        if '[2nd year]' in name or '2nd year' in name or '[year 2]' in name or '2nd yr' in name or 'senior' in name or 'inter 2' in name:
+            return 2
+        return None
+
     def is_fixed_marks(self):
         return self.category.is_fixed_marks
 
