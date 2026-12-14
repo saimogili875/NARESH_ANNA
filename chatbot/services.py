@@ -296,7 +296,14 @@ def ask_swecha(user_message, history=None, user=None):
     Sends message to Groq LLM with live context, logs actual tokens, response latency,
     and captures rate-limit headers into the database tracker.
     """
-    client = get_groq_client()
+    try:
+        client = get_groq_client()
+    except ValueError:
+        return {
+            "success": False,
+            "response": "Swecha AI is currently unavailable because GROQ_API_KEY is not configured.",
+            "model": "unconfigured",
+        }
     system_prompt = get_system_prompt(user=user, query_text=user_message)
 
     messages = [{"role": "system", "content": system_prompt}]

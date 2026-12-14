@@ -362,4 +362,133 @@ class GroupDeletionRulesTestCase(TestCase):
         self.assertTrue(Section.objects.filter(pk=sec.pk).exists())
 
 
+class EnquiryFormTests(TestCase):
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+
+    def test_enquiry_valid_submission_creates_record_and_redirects(self):
+        from .models import Enquiry
+        res = self.client.post(reverse('landing'), {
+            'name': 'Ravi Kumar',
+            'phone': '9876543210',
+            'email': 'ravi@example.com',
+            'stream': 'MPC',
+            'message': 'Looking for 1st year admission details.',
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertIn('enquiry=sent', res.url)
+        self.assertEqual(Enquiry.objects.count(), 1)
+        enq = Enquiry.objects.first()
+        self.assertEqual(enq.name, 'Ravi Kumar')
+        self.assertEqual(enq.phone, '9876543210')
+        self.assertEqual(enq.stream, 'MPC')
+
+        follow_res = self.client.get(res.url)
+        self.assertEqual(follow_res.status_code, 200)
+        self.assertContains(follow_res, 'Thank you! Your enquiry has been received.')
+
+    def test_enquiry_invalid_data_returns_400_and_preserves_input(self):
+        from .models import Enquiry
+        res = self.client.post(reverse('landing'), {
+            'name': '',
+            'phone': '123',
+            'email': 'not-an-email',
+            'stream': 'MPC',
+            'message': 'Hello',
+        })
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(Enquiry.objects.count(), 0)
+        self.assertContains(res, 'Please enter your full name.', status_code=400)
+
+    def test_enquiry_honeypot_blocks_spam(self):
+        from .models import Enquiry
+        res = self.client.post(reverse('landing'), {
+            'name': 'Spam Bot',
+            'phone': '9876543210',
+            'website': 'http://spam.example.com',
+        })
+        self.assertEqual(res.status_code, 302)
+        self.assertEqual(Enquiry.objects.count(), 0)
+
+    def test_enquiry_registered_in_admin(self):
+        from django.contrib import admin as django_admin
+        from .models import Enquiry
+        self.assertIn(Enquiry, django_admin.site._registry)
+
+
+class LoginSecurityAndRedirectTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username='alice_admin', password='Password@123', role='admin'
+        )
+        self.faculty_user = User.objects.create_user(
+            username='bob_faculty', password='Password@123', role='faculty'
+        )
+
+    def test_captcha_failure_does_not_trigger_user_login_failed(self):
+        with patch('django.contrib.auth.signals.user_login_failed.send') as mock_signal:
+            res = self.client.post(reverse('login'), {
+                'username': 'alice_admin',
+                'password': 'Password@123',
+                'captcha_0': 'invalid-key',
+                'captcha_1': 'WRONG',
+            })
+        self.assertEqual(res.status_code, 200)
+        mock_signal.assert_not_called()
+
+    def test_axes_lockout_callable_renders_login_with_429(self):
+        from django.test import RequestFactory
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.contrib.sessions.middleware import SessionMiddleware
+        from .views import axes_lockout_response
+
+        rf = RequestFactory()
+        req = rf.post(reverse('login'), {'username': 'alice_admin'})
+        SessionMiddleware(lambda r: None).process_request(req)
+        setattr(req, '_messages', FallbackStorage(req))
+
+        res = axes_lockout_response(req, credentials={'username': 'alice_admin'})
+        self.assertEqual(res.status_code, 429)
+        self.assertIn(b'Too many failed attempts.', res.content)
+        self.assertIn(b'value="alice_admin"', res.content)
+
+    def test_username_refilled_and_password_cleared_on_failed_login(self):
+        with patch('captcha.fields.CaptchaField.clean', return_value='OK'):
+            res = self.client.post(reverse('login'), {
+                'username': 'alice_admin',
+                'password': 'WrongPassword999',
+                'captcha_0': 'k',
+                'captcha_1': 'OK',
+                'next': '/students/',
+            })
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'value="alice_admin"')
+        self.assertNotContains(res, 'WrongPassword999')
+        self.assertContains(res, 'name="next" value="/students/"')
+
+    def test_valid_next_redirects_after_login(self):
+        with patch('captcha.fields.CaptchaField.clean', return_value='OK'):
+            res = self.client.post(reverse('login'), {
+                'username': 'alice_admin',
+                'password': 'Password@123',
+                'captcha_0': 'k',
+                'captcha_1': 'OK',
+                'next': '/students/',
+            })
+        self.assertRedirects(res, '/students/', fetch_redirect_response=False)
+
+    def test_unsafe_next_ignored_uses_role_redirect(self):
+        with patch('captcha.fields.CaptchaField.clean', return_value='OK'):
+            res = self.client.post(reverse('login'), {
+                'username': 'bob_faculty',
+                'password': 'Password@123',
+                'captcha_0': 'k',
+                'captcha_1': 'OK',
+                'next': 'https://evil.example.com/phish',
+            })
+        self.assertRedirects(res, '/attendance/', fetch_redirect_response=False)
+
+
+
 

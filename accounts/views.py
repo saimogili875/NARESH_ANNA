@@ -8,7 +8,7 @@ from accounts.decorators import admin_required, all_roles_required, superuser_re
 from django.utils import timezone
 from django.db.models import Sum, Count, Q
 from django.core.cache import cache
-from .models import User, Group, Section, AcademicYear, LoginSession, LoginLog, parse_user_agent, get_client_ip
+from .models import User, Group, Section, AcademicYear, LoginSession, LoginLog, Enquiry, parse_user_agent, get_client_ip
 from .forms import LoginForm, UserForm, GroupForm, SectionForm, AcademicYearForm
 from students.models import Student
 from fees.models import FeePayment, StudentFee
@@ -93,22 +93,115 @@ def axes_admin_whitelist(request, credentials=None):
     return False
 
 
+def axes_lockout_response(request, credentials=None, *args, **kwargs):
+    """Render the login page with cooloff message and HTTP 429 when locked out by axes."""
+    username = ''
+    if credentials and 'username' in credentials:
+        username = credentials['username']
+    elif request and hasattr(request, 'POST'):
+        username = request.POST.get('username', '').strip()
+
+    next_url = ''
+    if request:
+        next_url = request.POST.get('next') or request.GET.get('next', '')
+
+    messages.error(request, get_cooloff_message(request, username))
+    return render(
+        request,
+        'accounts/login.html',
+        {'form': LoginForm(initial={'username': username}), 'next': next_url},
+        status=429,
+    )
+
+
 def landing_view(request):
     """Public Entrance / Landing Page for Sri NRI Junior College."""
+    import re
+    from django.core.validators import validate_email
+    from django.core.exceptions import ValidationError
+    from django.urls import reverse
+
     founding_year = 2010
     current_year = timezone.now().year
     years_since_founding = current_year - founding_year
-    return render(request, 'landing.html', {
+
+    context = {
         'founding_year': founding_year,
         'current_year': current_year,
         'years_since_founding': years_since_founding,
-    })
+    }
+
+    if request.GET.get('enquiry') == 'sent':
+        context['enquiry_success'] = 'Thank you! Your enquiry has been received. Our admissions team will reach out shortly.'
+
+    if request.method == 'POST':
+        # Honeypot spam check
+        if request.POST.get('website', '').strip():
+            return redirect(f"{reverse('landing')}?enquiry=sent#contact")
+
+        ip_addr = get_client_ip(request)
+        rl_key = f'enquiry_rl_{ip_addr}'
+        rl_count = cache.get(rl_key, 0)
+        if rl_count >= 5:
+            context['enquiry_error'] = 'Too many enquiries submitted. Please try again later or call us directly.'
+            context['enquiry_data'] = request.POST
+            return render(request, 'landing.html', context, status=429)
+
+        name = request.POST.get('name', '').strip()
+        phone = request.POST.get('phone', '').strip()
+        email = request.POST.get('email', '').strip()
+        stream = request.POST.get('stream', '').strip()
+        message_text = request.POST.get('message', '').strip()
+
+        errors = []
+        if not name:
+            errors.append('Please enter your full name.')
+        elif len(name) > 120:
+            errors.append('Name must be 120 characters or fewer.')
+
+        digits = re.sub(r'\D', '', phone)
+        if not phone:
+            errors.append('Please enter your phone number.')
+        elif len(digits) < 10 or len(digits) > 15:
+            errors.append('Please enter a valid 10-digit phone number.')
+
+        if email:
+            try:
+                validate_email(email)
+            except ValidationError:
+                errors.append('Please enter a valid email address.')
+
+        if len(stream) > 50:
+            stream = stream[:50]
+
+        if len(message_text) > 2000:
+            errors.append('Message must be 2000 characters or fewer.')
+
+        if errors:
+            context['enquiry_error'] = ' '.join(errors)
+            context['enquiry_data'] = request.POST
+            return render(request, 'landing.html', context, status=400)
+
+        Enquiry.objects.create(
+            name=name,
+            phone=phone,
+            email=email,
+            stream=stream,
+            message=message_text,
+        )
+        cache.set(rl_key, rl_count + 1, 600)
+        return redirect(f"{reverse('landing')}?enquiry=sent#contact")
+
+    return render(request, 'landing.html', context)
 
 
 def login_view(request):
+    from django.utils.http import url_has_allowed_host_and_scheme
+
     if request.user.is_authenticated:
         return redirect('dashboard')
 
+    next_url = request.POST.get('next') or request.GET.get('next', '')
     form = LoginForm(request.POST or None)
 
     if request.method == 'POST':
@@ -120,8 +213,10 @@ def login_view(request):
         # Validate username & password presence
         if not username or not request.POST.get('password'):
             messages.warning(request, 'Please enter both username and password.')
-            return render(request, 'accounts/login.html', {'form': LoginForm()})
-
+            return render(request, 'accounts/login.html', {
+                'form': LoginForm(initial={'username': username}),
+                'next': next_url,
+            })
 
         # Resolve exact case-insensitive username if present
         db_user = User.objects.filter(username__iexact=username).first()
@@ -138,10 +233,12 @@ def login_view(request):
                 ip_address=ip_addr, device_info=device_str, user_agent_raw=ua_raw
             )
             messages.error(request, msg)
-            return render(request, 'accounts/login.html', {'form': LoginForm()})
+            return render(request, 'accounts/login.html', {
+                'form': LoginForm(initial={'username': username}),
+                'next': next_url,
+            })
 
         # Check if already locked out by axes
-        from axes.helpers import get_client_ip_address
         from axes.handlers.proxy import AxesProxyHandler
         if AxesProxyHandler.is_locked(request, credentials={'username': auth_username}):
             LoginLog.objects.create(
@@ -149,7 +246,10 @@ def login_view(request):
                 ip_address=ip_addr, device_info=device_str, user_agent_raw=ua_raw
             )
             messages.error(request, get_cooloff_message(request, auth_username))
-            return render(request, 'accounts/login.html', {'form': LoginForm()})
+            return render(request, 'accounts/login.html', {
+                'form': LoginForm(initial={'username': username}),
+                'next': next_url,
+            }, status=429)
 
         if not form.is_valid():
             if 'captcha' in form.errors:
@@ -157,21 +257,11 @@ def login_view(request):
                 for error in form.errors.as_data().get('captcha', []):
                     logger.error(f"reCAPTCHA Error - Code: {error.code}, Message: {error.message}, Params: {error.params}")
 
-            # Captcha or field validation failed — count toward lockout
-            from django.contrib.auth.signals import user_login_failed
-            user_login_failed.send(
-                sender=__name__,
-                credentials={'username': auth_username},
-                request=request,
-            )
+            # Do not count captcha or form validation errors toward axes lockout
             LoginLog.objects.create(
                 username=auth_username, status='FAILED', failure_reason='reCAPTCHA or form validation failed',
                 ip_address=ip_addr, device_info=device_str, user_agent_raw=ua_raw
             )
-            # Re-check lockout after this failure
-            if AxesProxyHandler.is_locked(request, credentials={'username': auth_username}):
-                messages.error(request, get_cooloff_message(request, auth_username))
-                return render(request, 'accounts/login.html', {'form': LoginForm()})
         else:
             user = authenticate(request,
                                 username=auth_username,
@@ -191,6 +281,12 @@ def login_view(request):
                     ip_address=ip_addr, device_info=device_str, user_agent_raw=ua_raw
                 )
                 request.session['login_session_id'] = session_obj.pk
+                if next_url and url_has_allowed_host_and_scheme(
+                    next_url,
+                    allowed_hosts={request.get_host()},
+                    require_https=request.is_secure(),
+                ):
+                    return redirect(next_url)
                 if user.role == 'faculty':
                     return redirect('/attendance/')
                 return redirect('dashboard')
@@ -203,10 +299,13 @@ def login_view(request):
                 )
                 if AxesProxyHandler.is_locked(request, credentials={'username': form.cleaned_data['username']}):
                     messages.error(request, get_cooloff_message(request, form.cleaned_data['username']))
-                    return render(request, 'accounts/login.html', {'form': LoginForm()})
+                    return render(request, 'accounts/login.html', {
+                        'form': LoginForm(initial={'username': username}),
+                        'next': next_url,
+                    }, status=429)
 
                 messages.error(request, 'Invalid username or password.')
-    return render(request, 'accounts/login.html', {'form': form})
+    return render(request, 'accounts/login.html', {'form': form, 'next': next_url})
 
 
 @admin_required

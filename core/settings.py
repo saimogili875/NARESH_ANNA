@@ -329,6 +329,7 @@ AXES_COOLOFF_TIME = config('AXES_COOLOFF_TIME', default=1, cast=float)  # hours
 AXES_LOCKOUT_PARAMETERS = [["ip_address", "username"]]
 AXES_RESET_ON_SUCCESS = True
 AXES_LOCKOUT_TEMPLATE = None  # We handle lockout in the login view
+AXES_LOCKOUT_CALLABLE = 'accounts.views.axes_lockout_response'
 
 
 # --- Email (for lockout alerts) ---
@@ -363,6 +364,6 @@ if ENABLE_PROFILING:
     SILKY_PERMISSIONS = lambda user: user.is_superuser
     SILKY_MAX_RECORDED_REQUESTS = 200  # cap storage, avoid unbounded growth
 # --- Groq AI Chatbot (Swecha) ---
-GROQ_API_KEY = config('GROQ_API_KEY', default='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')
+GROQ_API_KEY = config('GROQ_API_KEY', default='')
 GROQ_MODEL = config('GROQ_MODEL', default='qwen/qwen3.8-27b')
 CHATBOT_NAME = 'Swecha'

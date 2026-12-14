@@ -280,3 +280,24 @@ class LoginLog(models.Model):
     def __str__(self):
         return f"{self.username} — {self.status} ({self.timestamp:%d %b %Y %H:%M})"
 
+
+# ---------------------------------------------------------------------------
+# Public Contact / Admissions Enquiry
+# ---------------------------------------------------------------------------
+
+class Enquiry(models.Model):
+    name = models.CharField(max_length=120)
+    phone = models.CharField(max_length=20)
+    email = models.EmailField(blank=True)
+    stream = models.CharField(max_length=50, blank=True)
+    message = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name_plural = 'Enquiries'
+
+    def __str__(self):
+        return f"{self.name} ({self.phone}) — {self.stream or 'General'}"
+
+

@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.utils import timezone
 from django.contrib.admin.sites import NotRegistered
 from axes.models import AccessAttempt
-from .models import User, AcademicYear, Group, Section, LoginSession, ActivityLog
+from .models import User, AcademicYear, Group, Section, LoginSession, ActivityLog, Enquiry
 
 from django.contrib import messages
 from students.models import Student
@@ -320,3 +320,11 @@ class CustomAccessAttemptAdmin(admin.ModelAdmin):
         # Deleting the AccessAttempt record is how axes removes the lockout
         deleted, _ = queryset.delete()
         self.message_user(request, f'Unlocked {deleted} lockout attempt(s).')
+
+
+@admin.register(Enquiry)
+class EnquiryAdmin(admin.ModelAdmin):
+    list_display = ('name', 'phone', 'email', 'stream', 'created_at')
+    list_filter = ('stream', 'created_at')
+    search_fields = ('name', 'phone', 'email', 'message')
+    readonly_fields = ('created_at',)

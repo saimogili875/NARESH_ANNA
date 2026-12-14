@@ -26,8 +26,6 @@
 
   *{box-sizing:border-box; margin:0; padding:0;}
 
-  html,body{height:100%;}
-
   body{
     font-family:'Hind', sans-serif;
     background:
@@ -36,7 +34,6 @@
       linear-gradient(160deg, var(--maroon-deep), var(--maroon) 55%, #481017 100%);
     min-height:100vh;
     display:flex;
-    align-items:center;
     justify-content:center;
     overflow-x:hidden;
     padding:24px;
@@ -58,6 +55,7 @@
   .stage{
     position:relative; z-index:1;
     width:100%; max-width:1040px;
+    margin:auto;
     display:grid;
     grid-template-columns: 1.05fr 1fr;
     background:var(--ivory);
@@ -355,6 +353,7 @@
   button.login-btn{
     width:100%;
     padding:13px;
+    justify-content:center;
     border:none;
     border-radius:8px;
     background:linear-gradient(135deg, var(--vermilion), #A6350D);
@@ -387,8 +386,7 @@
 
   @media (max-width: 768px){
     html, body {
-      height: 100%;
-      min-height: 100%;
+      min-height: 100vh;
     }
     body {
       display: flex;
@@ -402,16 +400,13 @@
       margin: 0 auto; 
       width: 100%;
       border-radius: 14px;
-      max-height: calc(100vh - 16px);
-      overflow-y: auto;
     }
     /* Shorten hero on mobile to under 30% of the screen (~120px) */
     .temple-panel { 
       order: 1;
       min-height: auto !important;
-      height: 18vh !important;
-      max-height: 125px !important;
-      padding: 10px 16px 8px !important; 
+      height: auto !important;
+      padding: 12px 16px !important; 
       justify-content: center !important;
     }
     .temple-panel .eyebrow,
@@ -535,10 +530,11 @@
     <form method="post" id="loginForm" autocomplete="off">
       {% csrf_token %}
       <input type="hidden" name="human_typed" id="humanTyped" value="">
+      <input type="hidden" name="next" value="{{ next|default:'' }}">
 
       <div class="field">
         <label for="id_username">Username / Roll No.</label>
-        <input id="id_username" name="username" type="text" placeholder="e.g. 24NRI0142" required autofocus autocomplete="off" data-typed="false">
+        <input id="id_username" name="username" type="text" value="{{ form.username.value|default:'' }}" placeholder="e.g. 24NRI0142" required autofocus autocomplete="off" data-typed="false">
       </div>
       <div class="field">
         <label for="id_password">Password</label>
@@ -566,8 +562,7 @@
       {% endif %}
 
       <div class="row-between">
-        <label class="remember"><input type="checkbox"> Remember me</label>
-        <a href="#">Forgot password?</a>
+        <span>Forgot password? Contact your section coordinator.</span>
       </div>
 
       <button class="login-btn" type="submit"><i class="bi bi-box-arrow-in-right me-1"></i> Sign In</button>
@@ -639,13 +634,6 @@
       }
     });
   }
-
-  setTimeout(function() {
-    if ((uField && isAutofilled(uField)) || (pField && isAutofilled(pField))) {
-      if (uField) uField.value = '';
-      if (pField) pField.value = '';
-    }
-  }, 100);
 
   // --- Captcha Refresh Functionality ---
   function doCaptchaRefresh() {

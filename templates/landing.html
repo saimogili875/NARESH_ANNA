@@ -94,10 +94,10 @@
     border:1.5px solid #CBD5E1; transition:border-color .2s ease, background .2s ease;
   }
   .nav-cta:hover{border-color:#0F172A; background:rgba(15,23,42,0.04);}
-  .nav-toggle{display:none; background:none; border:none; cursor:pointer; padding:6px; flex-shrink:0;}
-  .nav-toggle span{display:block; width:22px; height:2px; background:#0F172A; margin:5px 0; border-radius:2px;}
+  .nav .nav-toggle{display:none; background:none; border:none; cursor:pointer; padding:6px; flex-shrink:0;}
+  .nav .nav-toggle span{display:block; width:22px; height:2px; background:#0F172A; margin:5px 0; border-radius:2px;}
   @media(max-width:880px){
-    .nav ul{display:none;} .nav-actions .nav-login{display:inline-flex;} .nav-toggle{display:block;}
+    .nav ul{display:none;} .nav-actions .nav-login{display:inline-flex;} .nav .nav-toggle{display:block;}
     .nav.open{border-radius:28px;}
     .nav.open ul{
       display:flex !important; flex-direction:column; list-style:none !important;
@@ -202,7 +202,7 @@
   .pillars{display:grid; gap:12px;}
   .pillar{ background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px 22px; display:flex; gap:16px; align-items:flex-start;}
   .pillar-num{ width:30px; height:30px; border-radius:8px; background:var(--grad); flex-shrink:0; display:flex; align-items:center; justify-content:center; color:#fff; font-family:'IBM Plex Mono',monospace; font-weight:700; font-size:12px;}
-  .pillar h4{font-size:16px; margin-bottom:4px; font-weight:700;}
+  .pillar h3{font-size:16px; margin-bottom:4px; font-weight:700;}
   .pillar p{font-size:14px; color:var(--muted); margin:0; line-height:1.5;}
 
   /* ---------- values strip ---------- */
@@ -280,7 +280,7 @@
     min-height: 52px; 
     margin-top: 80px;
   }
-  .stack-caption h4 { font-size: 19px; font-weight: 800; margin-bottom: 6px; }
+  .stack-caption h3 { font-size: 19px; font-weight: 800; margin-bottom: 6px; }
   .stack-caption p { font-size: 14.5px; color: var(--muted); margin: 0; line-height: 1.5; }
   
   .value-dots { display: flex; gap: 9px; margin-top: 20px; }
@@ -321,7 +321,7 @@
     width:100%; height:100%; border-radius:50%; overflow:hidden; border:3px solid #FF6A1F;
     box-shadow:0 10px 24px rgba(15,23,42,0.12); position:relative;
   }
-  .topper-photo img{width:100%; height:100%; object-fit:cover; display:block;}
+  .topper-photo img{width:100%; height:100%; object-fit:cover; object-position:center 15%; display:block;}
   .topper-photo .ph-fallback{
     width:100%; height:100%; display:flex; align-items:center; justify-content:center;
     color:#fff; font-weight:800; font-size:26px;
@@ -341,7 +341,7 @@
   @media(max-width:980px){ .fac-grid{grid-template-columns:repeat(2,1fr);} }
   @media(max-width:560px){ .fac-grid{grid-template-columns:1fr;} }
   .fac-avatar{ width:100%; aspect-ratio:1/1; border-radius:18px; margin-bottom:14px; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:32px; color:#fff;}
-  .fac-card h4{font-size:16px; margin-bottom:2px; font-weight:700; color:#0F172A;}
+  .fac-card h3{font-size:16px; margin-bottom:2px; font-weight:700; color:#0F172A;}
   .fac-card .role{font-size:12.5px; color:#10B981; font-weight:700; font-family:'IBM Plex Mono',monospace;}
   .fac-card .dept{font-size:13px; color:#475569; margin-top:6px; line-height:1.4;}
 
@@ -351,11 +351,9 @@
   .g-item{border-radius:16px; position:relative; overflow:hidden; transition:transform 0.25s ease, box-shadow 0.25s ease;}
   .g-item:hover{transform:scale(1.02); box-shadow:0 12px 30px rgba(15,23,42,0.25);}
   .g-item span{ position:absolute; left:14px; bottom:12px; color:#fff; font-size:12px; font-family:'IBM Plex Mono',monospace; opacity:.95; font-weight:600; text-shadow:0 2px 6px rgba(0,0,0,0.6);}
-  .g1{grid-column:span 3; grid-row:span 2;} .g2{grid-column:span 3; grid-row:span 1;}
-  .g3{grid-column:span 2; grid-row:span 1;} .g4{grid-column:span 2; grid-row:span 2;}
-  .g5{grid-column:span 2; grid-row:span 1;} .g6{grid-column:span 3; grid-row:span 1;}
-  .g7{grid-column:span 3; grid-row:span 1;}
-  @media(max-width:760px){ .g1,.g2,.g3,.g4,.g5,.g6,.g7{grid-column:span 1; grid-row:span 1;} }
+  .g1{grid-column:span 3; grid-row:span 2;}
+  .g2,.g3,.g4,.g5,.g6,.g7{grid-column:span 3; grid-row:span 1;}
+  @media(max-width:760px){ .g1{grid-column:span 2; grid-row:span 1;} .g2,.g3,.g4,.g5,.g6,.g7{grid-column:span 1; grid-row:span 1;} }
   .gallery-note{margin-top:18px; font-size:13px; color:#475569; font-style:italic;}
 
   /* ---------- parent testimonials ---------- */
@@ -397,8 +395,8 @@
     border:3px solid #BAE6FD; transition:border-color .5s ease, box-shadow .5s ease, transform .5s ease; transform:scale(.85);
   }
   .t-item.step-active::before{ border-color:var(--step-color); box-shadow:0 0 0 5px color-mix(in srgb, var(--step-color) 18%, transparent); transform:scale(1); }
-  .t-item h4{font-size:17px; margin-bottom:4px; font-weight:700; transition:color .5s ease;}
-  .t-item.step-active h4{color:var(--step-color);}
+  .t-item h3{font-size:17px; margin-bottom:4px; font-weight:700; transition:color .5s ease;}
+  .t-item.step-active h3{color:var(--step-color);}
   .t-item .when{font-family:'IBM Plex Mono',monospace; font-size:12.5px; color:#10B981; margin-bottom:6px; display:block; font-weight:500; transition:color .5s ease;}
   .t-item.step-active .when{color:var(--step-color);}
   .t-item p{font-size:14.5px; color:#334155; margin:0; line-height:1.55; max-width:52ch;}
@@ -418,7 +416,7 @@
   @media(max-width:860px){ .contact-grid{grid-template-columns:1fr;} }
   .info-row{display:flex; gap:14px; margin-bottom:22px; align-items:flex-start;}
   .info-row .ico{ width:38px;height:38px;border-radius:10px;background:var(--grad); flex-shrink:0; display:flex;align-items:center;justify-content:center; color:#fff; font-size:16px;}
-  .info-row h4{font-size:15px; margin-bottom:3px; font-weight:700; color:#0F172A;}
+  .info-row h3{font-size:15px; margin-bottom:3px; font-weight:700; color:#0F172A;}
   .info-row p{font-size:14px; color:#334155; margin:0; line-height:1.5;}
   form{display:grid; gap:16px;}
   .field{display:grid; gap:6px;}
@@ -485,8 +483,8 @@
     .stack-tower { width: 90px; height: 320px; }
     .anim-row { width: 85px; height: 85px; margin-left: -42px; }
     .side-label { left: 95px; font-size: 18px; }
-    .stack-caption { margin-top: 18px; min-height: 48px; }
-    .stack-caption h4 { font-size: 17px; }
+    .stack-caption { margin-top: 70px; min-height: 48px; }
+    .stack-caption h3 { font-size: 17px; }
     .stack-caption p { font-size: 13.5px; }
 
     .course-grid { grid-template-columns: 1fr; gap: 16px; }
@@ -503,7 +501,7 @@
 
     .fac-grid { grid-template-columns: repeat(2, 1fr); gap: 14px; }
     .fac-avatar { border-radius: 14px; font-size: 26px; }
-    .fac-card h4 { font-size: 14.5px; }
+    .fac-card h3 { font-size: 14.5px; }
     .fac-card .role { font-size: 11.5px; }
     .fac-card .dept { font-size: 12px; }
 
@@ -514,7 +512,7 @@
     .timeline { padding-left: 26px; }
     .t-item { padding-bottom: 36px; }
     .t-item::before { left: -26px; width: 16px; height: 16px; }
-    .t-item h4 { font-size: 15.5px; }
+    .t-item h3 { font-size: 15.5px; }
     .t-item p { font-size: 13.5px; }
 
     .adm-card { padding: 24px 20px; border-radius: 18px; }
@@ -524,7 +522,7 @@
     .contact-grid { gap: 36px; }
     .info-row { gap: 12px; margin-bottom: 18px; }
     .info-row .ico { width: 34px; height: 34px; font-size: 14px; border-radius: 8px; }
-    .info-row h4 { font-size: 14.5px; }
+    .info-row h3 { font-size: 14.5px; }
     .info-row p { font-size: 13.5px; }
 
     form { gap: 12px; }
@@ -607,7 +605,7 @@
   <div class="wrap hero-inner">
     <div class="hero-top reveal in">
       <span class="eyebrow">Admissions open — 2026–28 batch</span>
-      <h1 style="margin-top:16px;">Two years to find <span class="grad-text">your direction</span>, not just your <span class="rotate-word" id="rotateWord" aria-live="polite">marks</span>.</h1>
+      <h1 style="margin-top:16px;">Two years to find <span class="grad-text">your direction</span>, not just your <span class="rotate-word" id="rotateWord" aria-live="polite">marks.</span></h1>
       <p class="lede">Sri NRI Junior College prepares students across MPC, BiPC, CEC and MEC streams for board exams, entrance tests, and the decisions that come after both.</p>
 
       <div class="hero-actions">
@@ -787,7 +785,7 @@
         <li>Aadhaar / ID proof of student</li>
         <li>Caste / income certificate, if applying under quota</li>
       </ul>
-      <a href="#contact" class="btn-primary">Download application form</a>
+      <a href="#contact" class="btn-primary">Ask for the application form</a>
     </div>
   </div>
 </section>
@@ -811,23 +809,38 @@
         <div><h3>Email</h3><p><a href="mailto:srinri58320@gmail.com" style="color:inherit;text-decoration:none;">srinri58320@gmail.com</a></p></div>
       </div>
     </div>
-    <form onsubmit="return false;" class="reveal">
+    <form method="post" action="{% url 'landing' %}#contact" class="reveal">
+      {% csrf_token %}
+      <div style="position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden;" aria-hidden="true">
+        <label for="website">Website</label>
+        <input id="website" name="website" type="text" tabindex="-1" autocomplete="off">
+      </div>
+      {% if enquiry_success %}
+      <div class="enquiry-alert enquiry-alert-success" role="status" style="padding:12px 16px; border-radius:12px; background:#ECFDF5; border:1px solid #6EE7B7; color:#065F46; font-size:14px; font-weight:600;">
+        {{ enquiry_success }}
+      </div>
+      {% endif %}
+      {% if enquiry_error %}
+      <div class="enquiry-alert enquiry-alert-error" role="alert" style="padding:12px 16px; border-radius:12px; background:#FEF2F2; border:1px solid #FCA5A5; color:#991B1B; font-size:14px; font-weight:600;">
+        {{ enquiry_error }}
+      </div>
+      {% endif %}
       <div class="row2">
-        <div class="field"><label for="fname">Full name</label><input id="fname" type="text" placeholder="Your name"></div>
-        <div class="field"><label for="phone">Phone</label><input id="phone" type="tel" placeholder="10-digit number"></div>
+        <div class="field"><label for="fname">Full name</label><input id="fname" name="name" type="text" required maxlength="120" value="{{ enquiry_data.name|default:'' }}" placeholder="Your name"></div>
+        <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel" required maxlength="20" value="{{ enquiry_data.phone|default:'' }}" placeholder="10-digit number"></div>
       </div>
       <div class="row2">
-        <div class="field"><label for="email">Email</label><input id="email" type="email" placeholder="you@email.com"></div>
+        <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" value="{{ enquiry_data.email|default:'' }}" placeholder="you@email.com"></div>
         <div class="field"><label for="stream">Interested stream</label>
-          <select id="stream">
-            <option>MPC — Maths, Physics, Chemistry</option>
-            <option>BiPC — Biology, Physics, Chemistry</option>
-            <option>CEC — Commerce, Economics, Civics</option>
-            <option>MEC — Mathematics, Economics, Commerce</option>
+          <select id="stream" name="stream">
+            <option value="MPC" {% if enquiry_data.stream == 'MPC' %}selected{% endif %}>MPC — Maths, Physics, Chemistry</option>
+            <option value="BiPC" {% if enquiry_data.stream == 'BiPC' %}selected{% endif %}>BiPC — Biology, Physics, Chemistry</option>
+            <option value="CEC" {% if enquiry_data.stream == 'CEC' %}selected{% endif %}>CEC — Commerce, Economics, Civics</option>
+            <option value="MEC" {% if enquiry_data.stream == 'MEC' %}selected{% endif %}>MEC — Mathematics, Economics, Commerce</option>
           </select>
         </div>
       </div>
-      <div class="field"><label for="msg">Message</label><textarea id="msg" rows="4" placeholder="Questions about admission, fees, or anything else"></textarea></div>
+      <div class="field"><label for="msg">Message</label><textarea id="msg" name="message" rows="4" maxlength="2000" placeholder="Questions about admission, fees, or anything else">{{ enquiry_data.message|default:'' }}</textarea></div>
       <button type="submit" class="btn-primary" style="justify-self:start;">Send message</button>
     </form>
   </div>
@@ -1124,7 +1137,7 @@
         <div class="topper-photo">
           <picture>
             <source srcset="${t.photoWebp}" type="image/webp">
-            <img src="${t.photo}" alt="${t.name}" width="600" height="600" loading="lazy"
+            <img src="${t.photo}" alt="${t.name}" width="400" height="600" loading="lazy"
                  onerror="this.closest('.topper-photo').querySelector('.ph-fallback').style.display='flex'; this.style.display='none';">
           </picture>
           <div class="ph-fallback" style="background:${t.color}; display:none;">${t.init}</div>
