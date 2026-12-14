@@ -77,6 +77,13 @@ FACULTY_ALLOWED_PATHS = [
 ]
 
 
+FACULTY_EXACT_ALLOWED_PATHS = {
+    '/',
+    '/login/',
+    '/privacy/',
+}
+
+
 class FacultyAccessMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -88,7 +95,10 @@ class FacultyAccessMiddleware:
             and request.user.role == 'faculty'
         ):
             path = request.path
-            allowed = any(path.startswith(p) for p in FACULTY_ALLOWED_PATHS)
+            allowed = (
+                path in FACULTY_EXACT_ALLOWED_PATHS
+                or any(path.startswith(p) for p in FACULTY_ALLOWED_PATHS)
+            )
             if not allowed:
                 messages.error(request, "You do not have access to this page.")
                 return redirect('/attendance/')

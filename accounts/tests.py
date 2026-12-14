@@ -490,5 +490,32 @@ class LoginSecurityAndRedirectTests(TestCase):
         self.assertRedirects(res, '/attendance/', fetch_redirect_response=False)
 
 
+class FacultyPublicAccessTests(TestCase):
+    def setUp(self):
+        self.faculty_user = User.objects.create_user(
+            username='fac_public', password='Password@123', role='faculty'
+        )
+        self.client.force_login(self.faculty_user)
+
+    def test_faculty_can_access_landing_page(self):
+        res = self.client.get('/')
+        self.assertEqual(res.status_code, 200)
+
+    def test_faculty_can_access_privacy_page(self):
+        res = self.client.get('/privacy/')
+        self.assertEqual(res.status_code, 200)
+
+    def test_faculty_opening_login_redirects_to_attendance_without_error(self):
+        res = self.client.get('/login/', follow=False)
+        self.assertRedirects(res, '/attendance/', fetch_redirect_response=False)
+        storage = list(res.wsgi_request._messages) if hasattr(res.wsgi_request, '_messages') else []
+        self.assertEqual(storage, [])
+
+    def test_faculty_blocked_from_dashboard(self):
+        res = self.client.get('/dashboard/', follow=True)
+        self.assertRedirects(res, '/attendance/')
+        self.assertContains(res, 'You do not have access to this page.')
+
+
 
 

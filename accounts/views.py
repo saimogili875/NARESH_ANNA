@@ -199,6 +199,8 @@ def login_view(request):
     from django.utils.http import url_has_allowed_host_and_scheme
 
     if request.user.is_authenticated:
+        if getattr(request.user, 'role', '') == 'faculty':
+            return redirect('/attendance/')
         return redirect('dashboard')
 
     next_url = request.POST.get('next') or request.GET.get('next', '')
