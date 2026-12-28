@@ -56,6 +56,24 @@
           </div>
         </div>
 
+        <div id="rangeBar" class="border rounded p-2 mb-2 bg-light {% if not section_students %}d-none{% endif %}">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold mb-1">From Student</label>
+              <select id="rangeFrom" class="form-select form-select-sm"></select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold mb-1">To Student</label>
+              <select id="rangeTo" class="form-select form-select-sm"></select>
+            </div>
+            <div class="col-md-4 d-flex gap-1">
+              <button type="button" id="selectRangeBtn" class="btn btn-sm btn-outline-primary flex-fill">Tick From–To</button>
+              <button type="button" id="clearAllBtn" class="btn btn-sm btn-outline-secondary">Clear</button>
+            </div>
+          </div>
+          <div class="text-muted mt-1" style="font-size:11.5px;">Tip: Pick From &rarr; To and click <strong>Tick From–To</strong>, or hold <strong>Shift</strong> while clicking checkboxes.</div>
+        </div>
+
         <div id="studentsBox" class="border rounded p-2 mb-3" style="max-height:300px; overflow-y:auto;">
           {% if section_students %}
             <div class="d-flex justify-content-between align-items-center mb-2 px-1">
@@ -129,6 +147,7 @@
   groupSel.addEventListener('change', function() {
     secSel.innerHTML = '<option value="">-- Select Section --</option>';
     box.innerHTML = '<p class="text-muted small mb-0 p-2">Select a section to load students.</p>';
+    document.getElementById('rangeBar')?.classList.add('d-none');
     if (!this.value) return;
     fetch('{% url "exams_admin_api_sections" %}?group_id=' + encodeURIComponent(this.value))
       .then(r => r.json())
@@ -165,19 +184,83 @@
             '<span class="small"><strong>' + st.admission_number + '</strong> — ' + st.name + '</span></label>';
         });
         box.innerHTML = html;
-        bindSelectAll();
+        bindStudentControls();
       });
   });
 
-  function bindSelectAll() {
-    const btn = document.getElementById('selectAllBtn');
-    if (btn) {
-      btn.onclick = function() {
-        box.querySelectorAll('.student-chk').forEach(c => { c.checked = true; });
+  function bindStudentControls() {
+    const chks = Array.from(box.querySelectorAll('.student-chk'));
+    const rangeBar = document.getElementById('rangeBar');
+    const rangeFrom = document.getElementById('rangeFrom');
+    const rangeTo = document.getElementById('rangeTo');
+
+    if (rangeBar && rangeFrom && rangeTo) {
+      if (chks.length) {
+        rangeBar.classList.remove('d-none');
+        rangeFrom.innerHTML = '';
+        rangeTo.innerHTML = '';
+        chks.forEach((c, idx) => {
+          const label = c.closest('label')?.innerText.trim() || ('#' + (idx + 1));
+          const opt1 = document.createElement('option');
+          opt1.value = idx;
+          opt1.textContent = (idx + 1) + '. ' + label;
+          rangeFrom.appendChild(opt1);
+
+          const opt2 = document.createElement('option');
+          opt2.value = idx;
+          opt2.textContent = (idx + 1) + '. ' + label;
+          rangeTo.appendChild(opt2);
+        });
+        rangeFrom.value = '0';
+        rangeTo.value = String(chks.length - 1);
+      } else {
+        rangeBar.classList.add('d-none');
+      }
+    }
+
+    const selectAllBtn = document.getElementById('selectAllBtn');
+    if (selectAllBtn) {
+      selectAllBtn.onclick = function() {
+        chks.forEach(c => { c.checked = true; });
       };
     }
+
+    const selectRangeBtn = document.getElementById('selectRangeBtn');
+    if (selectRangeBtn && rangeFrom && rangeTo) {
+      selectRangeBtn.onclick = function() {
+        const a = parseInt(rangeFrom.value, 10);
+        const b = parseInt(rangeTo.value, 10);
+        if (Number.isNaN(a) || Number.isNaN(b)) return;
+        const start = Math.min(a, b);
+        const end = Math.max(a, b);
+        for (let i = start; i <= end; i++) {
+          if (chks[i]) chks[i].checked = true;
+        }
+      };
+    }
+
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    if (clearAllBtn) {
+      clearAllBtn.onclick = function() {
+        chks.forEach(c => { c.checked = false; });
+      };
+    }
+
+    let lastIdx = null;
+    chks.forEach((c, idx) => {
+      c.onclick = function(e) {
+        if (e.shiftKey && lastIdx !== null) {
+          const start = Math.min(lastIdx, idx);
+          const end = Math.max(lastIdx, idx);
+          for (let i = start; i <= end; i++) {
+            chks[i].checked = c.checked;
+          }
+        }
+        lastIdx = idx;
+      };
+    });
   }
-  bindSelectAll();
+  bindStudentControls();
 })();
 </script>
 {% endblock %}

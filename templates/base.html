@@ -481,7 +481,7 @@
   <a href="{% url 'attendance_list' %}" class="nav-link {% if 'attendance' in request.resolver_match.url_name %}active{% endif %}">
     <i class="bi bi-calendar-check"></i> Attendance
   </a>
-  <a href="{% url 'exam_list' %}" class="nav-link {% if 'mark' in request.resolver_match.url_name or 'exam' in request.resolver_match.url_name %}active{% endif %}">
+  <a href="{% url 'exam_list' %}" class="nav-link {% if 'mark' in request.resolver_match.url_name or 'exam' in request.resolver_match.url_name and 'exams_admin' not in request.resolver_match.url_name %}active{% endif %}">
     <i class="bi bi-journal-text"></i> Marks
   </a>
   <a href="{% url 'whatsapp-status' %}" class="nav-link {% if 'whatsapp' in request.resolver_match.url_name %}active{% endif %}">
@@ -492,6 +492,23 @@
     <i class="bi bi-graph-up text-success"></i> WhatsApp Analytics
   </a>
   {% endif %}
+
+  <div class="nav-label">Online Exams (CBT)</div>
+  <a href="{% url 'exams_admin_batches' %}" class="nav-link {% if 'exams_admin_batch' in request.resolver_match.url_name %}active{% endif %}">
+    <i class="bi bi-collection"></i> Exam Batches
+  </a>
+  <a href="{% url 'exams_admin_questions' %}" class="nav-link {% if 'exams_admin_question' in request.resolver_match.url_name or 'exams_admin_chapter' in request.resolver_match.url_name %}active{% endif %}">
+    <i class="bi bi-question-circle"></i> Question Bank
+  </a>
+  <a href="{% url 'exams_admin_dpps' %}" class="nav-link {% if 'exams_admin_dpp' in request.resolver_match.url_name %}active{% endif %}">
+    <i class="bi bi-journal-check"></i> DPPs
+  </a>
+  <a href="{% url 'exams_admin_templates' %}" class="nav-link {% if 'exams_admin_template' in request.resolver_match.url_name %}active{% endif %}">
+    <i class="bi bi-layout-text-window"></i> Exam Templates
+  </a>
+  <a href="{% url 'exams_admin_online_exams' %}" class="nav-link {% if 'exams_admin_online_exam' in request.resolver_match.url_name %}active{% endif %}">
+    <i class="bi bi-laptop"></i> Online Exams
+  </a>
 
   {% if not user.is_faculty %}
   <div class="nav-label">Finance</div>

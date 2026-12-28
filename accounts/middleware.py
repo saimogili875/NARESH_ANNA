@@ -71,6 +71,7 @@ class SessionExpiryMiddleware:
 FACULTY_ALLOWED_PATHS = [
     '/attendance/',
     '/marks/',
+    '/exams-admin/',
     '/lab/',
     '/fees/',
     '/students/',
