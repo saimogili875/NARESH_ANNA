@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}Chapters{% endblock %}
+{% block page_title %}Question Bank Chapters{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <a href="{% url 'exams_admin_questions' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back to Question Bank</a>
+</div>
+<div class="row g-3">
+  <div class="col-md-4">
+    <div class="card p-3">
+      <h3 class="h6 fw-bold mb-3">Add Chapter</h3>
+      <form method="post">
+        {% csrf_token %}
+        <div class="mb-2"><label class="form-label small fw-semibold">Subject</label>{{ form.subject }}</div>
+        <div class="mb-2"><label class="form-label small fw-semibold">Class Year</label>{{ form.class_year }}</div>
+        <div class="mb-3"><label class="form-label small fw-semibold">Chapter Name</label>{{ form.name }}</div>
+        <button type="submit" class="btn btn-primary btn-sm">Add Chapter</button>
+      </form>
+    </div>
+  </div>
+  <div class="col-md-8">
+    <div class="card">
+      <table class="table table-hover mb-0">
+        <thead><tr><th>Subject</th><th>Year</th><th>Chapter</th></tr></thead>
+        <tbody>
+          {% for c in chapters %}
+          <tr>
+            <td>{{ c.subject.name }}</td>
+            <td>{{ c.get_class_year_display }}</td>
+            <td class="fw-semibold">{{ c.name }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3" class="text-center text-muted py-4">No chapters yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

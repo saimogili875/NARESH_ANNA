@@ -9,16 +9,20 @@ class User(AbstractUser):
     ROLE_ADMIN = 'admin'
     ROLE_FACULTY = 'faculty'
     ROLE_ACCOUNTS = 'accounts'
+    ROLE_STUDENT = 'student'
 
     ROLE_CHOICES = [
         (ROLE_ADMIN, 'Admin'),
         (ROLE_FACULTY, 'Faculty'),
         (ROLE_ACCOUNTS, 'Accounts'),
+        (ROLE_STUDENT, 'Student'),
     ]
 
     role = models.CharField(max_length=20, choices=ROLE_CHOICES, default=ROLE_ADMIN)
     phone = models.CharField(max_length=15, blank=True)
     is_active = models.BooleanField(default=True)
+    must_change_password = models.BooleanField(default=False)
+    active_session_key = models.CharField(max_length=40, blank=True)
 
     # Manual admin block (independent of axes auto-lockout)
     is_blocked_by_admin = models.BooleanField(default=False, help_text='Manually blocked by admin')
@@ -33,6 +37,9 @@ class User(AbstractUser):
 
     def is_accounts(self):
         return self.role == self.ROLE_ACCOUNTS
+
+    def is_student(self):
+        return self.role == self.ROLE_STUDENT
 
     def __str__(self):
         return f"{self.username} ({self.get_role_display()})"

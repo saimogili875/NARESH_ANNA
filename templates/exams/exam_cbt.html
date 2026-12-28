@@ -1,0 +1,382 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ exam.title }} — Sri NRI CBT</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #F1F5F9; color: #0F172A; display: flex; flex-direction: column; min-height: 100vh; }
+  .cbt-header { background: #3B0E17; color: #fff; padding: 10px 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #D9A441; gap: 12px; }
+  .cbt-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+  .cbt-brand img { width: 32px; height: 32px; border-radius: 6px; background: #fff; padding: 3px; object-fit: contain; }
+  .cbt-candidate { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+  .cand-photo { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; border: 2px solid #D9A441; background: #fff; }
+  .timer-box { background: #1E293B; padding: 6px 12px; border-radius: 6px; font-family: monospace; font-size: 16px; font-weight: 700; color: #FDE047; }
+  .subj-bar { background: #fff; border-bottom: 1px solid #CBD5E1; padding: 8px 16px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .subj-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+  .subj-tab { border: 1px solid #CBD5E1; background: #F8FAFC; padding: 6px 14px; border-radius: 6px; font-weight: 600; font-size: 13px; cursor: pointer; }
+  .subj-tab.active { background: #2563EB; color: #fff; border-color: #2563EB; }
+  .cbt-main { flex: 1; display: grid; grid-template-columns: 1fr 300px; gap: 14px; padding: 14px; }
+  @media(max-width: 900px) { .cbt-main { grid-template-columns: 1fr; } }
+  .q-pane { background: #fff; border: 1px solid #CBD5E1; border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
+  .q-top { padding: 12px 18px; border-bottom: 1px solid #E2E8F0; display: flex; justify-content: space-between; font-size: 13.5px; font-weight: 700; background: #F8FAFC; }
+  .q-body { padding: 20px; flex: 1; font-size: 15px; line-height: 1.6; }
+  .opt-label { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #CBD5E1; border-radius: 8px; padding: 10px 14px; margin-top: 10px; cursor: pointer; }
+  .opt-label:hover { background: #F8FAFC; }
+  .num-input { width: 220px; padding: 10px 12px; font-size: 16px; border: 2px solid #94A3B8; border-radius: 8px; margin-top: 10px; }
+  .keypad { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; margin-top: 10px; }
+  .keypad button { padding: 10px; font-size: 15px; font-weight: 700; border: 1px solid #CBD5E1; background: #F8FAFC; border-radius: 6px; cursor: pointer; }
+  .q-actions { padding: 12px 16px; border-top: 1px solid #E2E8F0; background: #F8FAFC; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+  .btn { padding: 8px 14px; border-radius: 6px; border: 1px solid #CBD5E1; font-weight: 600; font-size: 13px; cursor: pointer; background: #fff; }
+  .btn-save { background: #16A34A; color: #fff; border-color: #16A34A; }
+  .btn-mark { background: #7C3AED; color: #fff; border-color: #7C3AED; }
+  .btn-submit { background: #C1440E; color: #fff; border-color: #C1440E; }
+  .palette-pane { background: #fff; border: 1px solid #CBD5E1; border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11.5px; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .pal-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .pal-btn { height: 36px; border-radius: 6px; border: 1px solid #CBD5E1; font-weight: 700; font-size: 13px; cursor: pointer; position: relative; }
+  .st-not_visited { background: #E2E8F0; color: #334155; }
+  .st-not_answered { background: #EF4444; color: #fff; border-color: #DC2626; }
+  .st-answered { background: #16A34A; color: #fff; border-color: #15803D; }
+  .st-marked { background: #7C3AED; color: #fff; border-color: #6D28D9; border-radius: 50%; }
+  .st-answered_marked { background: #7C3AED; color: #fff; border-color: #6D28D9; border-radius: 50%; }
+  .st-answered_marked::after { content: ""; position: absolute; right: 2px; bottom: 2px; width: 9px; height: 9px; border-radius: 50%; background: #22C55E; border: 1.5px solid #fff; }
+  .pal-btn.current { outline: 3px solid #0F172A; }
+  .modal-bg { display: none; position: fixed; inset: 0; background: rgba(15,23,42,0.6); align-items: center; justify-content: center; z-index: 999; }
+  .modal-box { background: #fff; border-radius: 12px; padding: 24px; max-width: 440px; width: 92%; }
+</style>
+</head>
+<body>
+  <header class="cbt-header">
+    <div class="cbt-brand">
+      <img src="{% static 'sri_nri_logo.png' %}" alt="Sri NRI Junior College">
+      <div>
+        <div>Sri NRI Junior College</div>
+        <div style="font-size:12px; color:#F5E6C8; font-weight:500;">{{ exam.title }}</div>
+      </div>
+    </div>
+    <div class="cbt-candidate">
+      <button type="button" class="btn" id="fsBtn" style="padding:5px 10px;">Full Screen</button>
+      <div class="timer-box" id="timerDisplay">--:--:--</div>
+      {% if has_photo %}
+        <img class="cand-photo" src="{% url 'exam_my_photo' %}" alt="{{ student.name }}">
+      {% endif %}
+      <div>
+        <div style="font-weight:700;">{{ student.name }}</div>
+        <div style="font-size:11.5px; color:#F5E6C8;">{{ student.admission_number }}</div>
+      </div>
+    </div>
+  </header>
+
+  <div class="subj-bar">
+    <div class="subj-tabs" id="subjTabs"></div>
+    <div id="syncStatus" style="font-size:12px; color:#475569;">Synced</div>
+  </div>
+
+  <main class="cbt-main">
+    <section class="q-pane">
+      <div class="q-top">
+        <span id="qHeader">Question 1</span>
+        <span id="qTypeBadge"></span>
+      </div>
+      <div class="q-body">
+        <div id="qText"></div>
+        <div id="qImageWrap" style="margin-top:12px;"></div>
+        <div id="qAnswerArea"></div>
+      </div>
+      <div class="q-actions">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-save" id="btnSaveNext">Save &amp; Next</button>
+          <button type="button" class="btn" id="btnClear">Clear</button>
+          <button type="button" class="btn btn-mark" id="btnMarkNext">Mark for Review &amp; Next</button>
+          <button type="button" class="btn" id="btnBack">Back</button>
+        </div>
+        <button type="button" class="btn btn-submit" id="btnOpenSubmit">Submit Exam</button>
+      </div>
+    </section>
+
+    <aside class="palette-pane">
+      <div class="legend">
+        <div class="legend-item"><span class="pal-btn st-not_visited" style="width:20px;height:20px;display:inline-block;"></span> Not Visited</div>
+        <div class="legend-item"><span class="pal-btn st-not_answered" style="width:20px;height:20px;display:inline-block;"></span> Not Answered</div>
+        <div class="legend-item"><span class="pal-btn st-answered" style="width:20px;height:20px;display:inline-block;"></span> Answered</div>
+        <div class="legend-item"><span class="pal-btn st-marked" style="width:20px;height:20px;display:inline-block;"></span> Marked</div>
+        <div class="legend-item" style="grid-column:span 2;"><span class="pal-btn st-answered_marked" style="width:20px;height:20px;display:inline-block;"></span> Answered &amp; Marked for Review</div>
+      </div>
+      <div style="font-weight:700; font-size:13px;">Question Palette</div>
+      <div class="pal-grid" id="palGrid"></div>
+    </aside>
+  </main>
+
+  <div class="modal-bg" id="submitModal">
+    <div class="modal-box">
+      <h3 style="margin-top:0;">Submit Exam?</h3>
+      <div id="submitSummary" style="font-size:14px; line-height:1.7; margin-bottom:16px;"></div>
+      <form method="post" action="{% url 'exam_submit' exam.pk %}" id="finalSubmitForm">
+        {% csrf_token %}
+        <input type="hidden" name="auto" id="autoFlag" value="0">
+        <div style="display:flex; gap:10px; justify-content:flex-end;">
+          <button type="button" class="btn" id="btnCancelSubmit">Continue Exam</button>
+          <button type="submit" class="btn btn-submit">Confirm Submit</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+<script>
+(function() {
+  const CSRF = '{{ csrf_token }}';
+  const ATTEMPT_ID = {{ attempt.pk }};
+  const STORAGE_KEY = 'cbt_unsent_' + ATTEMPT_ID;
+  const AUTOSAVE_URL = '{% url "exam_autosave" exam.pk %}';
+  const TAB_URL = '{% url "exam_tab_switch" exam.pk %}';
+  const subjects = {{ subjects_json|safe }};
+  const questions = {{ questions_json|safe }};
+  let remaining = {{ remaining_seconds }};
+  let currentIdx = 0;
+  let enteredAt = Date.now();
+
+  // Merge any unsent localStorage answers from a prior crash/refresh
+  function getUnsentMap() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function setUnsentMap(m) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(m)); } catch (e) {}
+  }
+  const unsentOnLoad = getUnsentMap();
+  questions.forEach(q => {
+    if (unsentOnLoad[q.id]) {
+      q.selected_answer = unsentOnLoad[q.id].selected_answer;
+      q.state = unsentOnLoad[q.id].state;
+    }
+  });
+
+  function renderMath() {
+    if (window.renderMathInElement) {
+      renderMathInElement(document.querySelector('.q-body'), {
+        delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]
+      });
+    }
+  }
+
+  function renderSubjectTabs() {
+    const bar = document.getElementById('subjTabs');
+    bar.innerHTML = '';
+    const activeSubj = questions[currentIdx]?.subject;
+    subjects.forEach(s => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'subj-tab' + (s === activeSubj ? ' active' : '');
+      btn.textContent = s;
+      btn.onclick = () => {
+        const idx = questions.findIndex(q => q.subject === s);
+        if (idx >= 0) switchQuestion(idx, 'subject_tab');
+      };
+      bar.appendChild(btn);
+    });
+  }
+
+  function renderPalette() {
+    const grid = document.getElementById('palGrid');
+    grid.innerHTML = '';
+    questions.forEach((q, idx) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'pal-btn st-' + q.state + (idx === currentIdx ? ' current' : '');
+      b.textContent = q.num;
+      b.onclick = () => switchQuestion(idx, 'palette');
+      grid.appendChild(b);
+    });
+  }
+
+  function renderQuestion() {
+    const q = questions[currentIdx];
+    if (!q) return;
+    if (q.state === 'not_visited') {
+      q.state = q.selected_answer ? 'answered' : 'not_answered';
+    }
+    document.getElementById('qHeader').textContent = 'Question ' + q.num + ' of ' + questions.length + ' (' + q.subject + ')';
+    document.getElementById('qTypeBadge').textContent = q.question_type === 'single' ? 'Single Choice' : 'Numerical';
+    document.getElementById('qText').textContent = q.text;
+
+    const imgWrap = document.getElementById('qImageWrap');
+    imgWrap.innerHTML = q.image_url ? '<img src="' + q.image_url + '" style="max-width:100%;max-height:280px;border-radius:8px;">' : '';
+
+    const area = document.getElementById('qAnswerArea');
+    area.innerHTML = '';
+    if (q.question_type === 'single') {
+      q.options.forEach(opt => {
+        const lbl = document.createElement('label');
+        lbl.className = 'opt-label';
+        const inp = document.createElement('input');
+        inp.type = 'radio';
+        inp.name = 'q_opt';
+        inp.value = opt.key;
+        inp.checked = (q.selected_answer === opt.key);
+        inp.onchange = () => { q.selected_answer = opt.key; };
+        const span = document.createElement('span');
+        span.textContent = opt.key + '. ' + opt.text;
+        lbl.appendChild(inp);
+        lbl.appendChild(span);
+        area.appendChild(lbl);
+      });
+    } else {
+      const inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'num-input';
+      inp.id = 'numAnsInput';
+      inp.value = q.selected_answer || '';
+      inp.placeholder = 'Enter numeric value';
+      inp.oninput = () => { q.selected_answer = inp.value.trim(); };
+      area.appendChild(inp);
+
+      const kp = document.createElement('div');
+      kp.className = 'keypad';
+      ['7','8','9','4','5','6','1','2','3','0','.','-','⌫','Clear'].forEach(k => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.textContent = k;
+        btn.onclick = () => {
+          if (k === '⌫') inp.value = inp.value.slice(0, -1);
+          else if (k === 'Clear') inp.value = '';
+          else inp.value += k;
+          q.selected_answer = inp.value.trim();
+        };
+        kp.appendChild(btn);
+      });
+      area.appendChild(kp);
+    }
+
+    renderSubjectTabs();
+    renderPalette();
+    renderMath();
+  }
+
+  function queueAndSend(q, action) {
+    const delta = Math.max(0, Math.round((Date.now() - enteredAt) / 1000));
+    enteredAt = Date.now();
+    const item = { question_id: q.id, selected_answer: q.selected_answer || '', state: q.state, delta_seconds: delta, action: action };
+    const map = getUnsentMap();
+    map[q.id] = item;
+    setUnsentMap(map);
+    flushQueue();
+  }
+
+  function flushQueue() {
+    const map = getUnsentMap();
+    const items = Object.values(map);
+    if (!items.length) return;
+    document.getElementById('syncStatus').textContent = 'Saving...';
+    fetch(AUTOSAVE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+      body: JSON.stringify({ items: items })
+    }).then(r => r.json()).then(data => {
+      if (data.auto_submitted) {
+        localStorage.removeItem(STORAGE_KEY);
+        window.location.href = '{% url "exam_home" %}';
+        return;
+      }
+      if (data.saved) {
+        const cur = getUnsentMap();
+        data.saved.forEach(id => { delete cur[id]; });
+        setUnsentMap(cur);
+        document.getElementById('syncStatus').textContent = 'Synced';
+      }
+    }).catch(() => {
+      document.getElementById('syncStatus').textContent = 'Offline — queued locally';
+    });
+  }
+
+  function switchQuestion(nextIdx, action) {
+    const q = questions[currentIdx];
+    if (q) queueAndSend(q, action);
+    currentIdx = nextIdx;
+    renderQuestion();
+  }
+
+  document.getElementById('btnSaveNext').onclick = () => {
+    const q = questions[currentIdx];
+    q.state = q.selected_answer ? 'answered' : 'not_answered';
+    switchQuestion((currentIdx + 1) % questions.length, 'save_next');
+  };
+  document.getElementById('btnClear').onclick = () => {
+    const q = questions[currentIdx];
+    q.selected_answer = '';
+    q.state = 'not_answered';
+    queueAndSend(q, 'clear');
+    renderQuestion();
+  };
+  document.getElementById('btnMarkNext').onclick = () => {
+    const q = questions[currentIdx];
+    q.state = q.selected_answer ? 'answered_marked' : 'marked';
+    switchQuestion((currentIdx + 1) % questions.length, 'mark_review');
+  };
+  document.getElementById('btnBack').onclick = () => {
+    const prev = (currentIdx - 1 + questions.length) % questions.length;
+    switchQuestion(prev, 'back');
+  };
+
+  document.getElementById('btnOpenSubmit').onclick = () => {
+    const counts = { answered: 0, not_answered: 0, marked: 0, answered_marked: 0, not_visited: 0 };
+    questions.forEach(q => { counts[q.state] = (counts[q.state] || 0) + 1; });
+    document.getElementById('submitSummary').innerHTML =
+      'Answered: <strong>' + counts.answered + '</strong><br>' +
+      'Not Answered: <strong>' + counts.not_answered + '</strong><br>' +
+      'Marked for Review: <strong>' + counts.marked + '</strong><br>' +
+      'Answered &amp; Marked: <strong>' + counts.answered_marked + '</strong><br>' +
+      'Not Visited: <strong>' + counts.not_visited + '</strong>';
+    document.getElementById('submitModal').style.display = 'flex';
+  };
+  document.getElementById('btnCancelSubmit').onclick = () => {
+    document.getElementById('submitModal').style.display = 'none';
+  };
+
+  document.getElementById('fsBtn').onclick = () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      fetch(TAB_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+        body: JSON.stringify({ reason: 'visibilitychange' })
+      }).catch(() => {});
+    }
+  });
+
+  function formatTime(sec) {
+    const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+    const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+    const s = String(sec % 60).padStart(2, '0');
+    return h + ':' + m + ':' + s;
+  }
+
+  const timerEl = document.getElementById('timerDisplay');
+  timerEl.textContent = formatTime(remaining);
+  setInterval(() => {
+    if (remaining <= 0) {
+      document.getElementById('autoFlag').value = '1';
+      localStorage.removeItem(STORAGE_KEY);
+      document.getElementById('finalSubmitForm').submit();
+      return;
+    }
+    remaining -= 1;
+    timerEl.textContent = formatTime(remaining);
+  }, 1000);
+
+  setInterval(flushQueue, 15000);
+  renderQuestion();
+  setTimeout(renderMath, 300);
+})();
+</script>
+</body>
+</html>

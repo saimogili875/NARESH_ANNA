@@ -45,6 +45,7 @@ INSTALLED_APPS = [
     'misc',
     'captcha',
     'chatbot',
+    'exams',
 ]
 
 if ENABLE_PROFILING:
@@ -63,6 +64,7 @@ MIDDLEWARE = [
     'axes.middleware.AxesMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
     'accounts.middleware.FacultyAccessMiddleware',
+    'accounts.middleware.StudentAccessMiddleware',
     'accounts.middleware.ActivityLogMiddleware',
 ]
 
@@ -367,3 +369,10 @@ if ENABLE_PROFILING:
 GROQ_API_KEY = config('GROQ_API_KEY', default='')
 GROQ_MODEL = config('GROQ_MODEL', default='qwen/qwen3.8-27b')
 CHATBOT_NAME = 'Swecha'
+
+# --- Google OAuth (Student Sign-In) ---
+GOOGLE_OAUTH_CLIENT_ID = config('GOOGLE_OAUTH_CLIENT_ID', default='')
+GOOGLE_OAUTH_CLIENT_SECRET = config('GOOGLE_OAUTH_CLIENT_SECRET', default='')
+
+# --- Online Exam Waiting Room ---
+MAX_STARTS_PER_MINUTE = config('MAX_STARTS_PER_MINUTE', default=30, cast=int)

@@ -1,0 +1,94 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+<div class="mb-3">
+  <a href="{% url 'exams_admin_questions' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back to Question Bank</a>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card p-3">
+      <form method="post" enctype="multipart/form-data">
+        {% csrf_token %}
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger small">{{ form.non_field_errors }}</div>
+        {% endif %}
+        <div class="row g-2 mb-2">
+          <div class="col-md-7"><label class="form-label small fw-semibold">Chapter</label>{{ form.chapter }}</div>
+          <div class="col-md-5"><label class="form-label small fw-semibold">Topic</label>{{ form.topic }}</div>
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-md-3"><label class="form-label small fw-semibold">Type</label>{{ form.question_type }}</div>
+          <div class="col-md-3"><label class="form-label small fw-semibold">Difficulty</label>{{ form.difficulty }}</div>
+          <div class="col-md-3"><label class="form-label small fw-semibold">Ideal (sec)</label>{{ form.ideal_seconds }}</div>
+          <div class="col-md-3"><label class="form-label small fw-semibold">Status</label>{{ form.status }}</div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Question Text (LaTeX: $...$ or $$...$$)</label>
+          {{ form.text }}
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Diagram / Image (optional)</label>
+          {{ form.image }}
+        </div>
+        <div id="optionsGroup" class="row g-2 mb-2">
+          <div class="col-md-6"><label class="form-label small fw-semibold">Option A</label>{{ form.option_a }}</div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Option B</label>{{ form.option_b }}</div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Option C</label>{{ form.option_c }}</div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Option D</label>{{ form.option_d }}</div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold">Correct Answer</label>
+          {{ form.correct_answer }}
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Solution (supports LaTeX)</label>
+          {{ form.solution }}
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Save Question</button>
+      </form>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card p-3">
+      <h3 class="h6 fw-bold mb-2">Live LaTeX Preview</h3>
+      <div id="previewText" class="border rounded p-2 mb-2 small" style="min-height:80px;"></div>
+      <div class="small fw-semibold mb-1">Solution Preview</div>
+      <div id="previewSol" class="border rounded p-2 small" style="min-height:60px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  const typeSel = document.getElementById('id_question_type');
+  const optsGroup = document.getElementById('optionsGroup');
+  const txtEl = document.getElementById('id_text');
+  const solEl = document.getElementById('id_solution');
+  const pTxt = document.getElementById('previewText');
+  const pSol = document.getElementById('previewSol');
+
+  function toggleOpts() {
+    optsGroup.style.display = typeSel.value === 'single' ? 'flex' : 'none';
+  }
+  function renderPreview() {
+    pTxt.textContent = txtEl.value || 'Question preview...';
+    pSol.textContent = solEl.value || 'Solution preview...';
+    if (window.renderMathInElement) {
+      renderMathInElement(pTxt, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});
+      renderMathInElement(pSol, {delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]});
+    }
+  }
+  typeSel.addEventListener('change', toggleOpts);
+  txtEl.addEventListener('input', renderPreview);
+  solEl.addEventListener('input', renderPreview);
+  toggleOpts();
+  setTimeout(renderPreview, 300);
+});
+</script>
+{% endblock %}

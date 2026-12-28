@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block title %}Preview: {{ exam.title }}{% endblock %}
+{% block page_title %}Student Preview: {{ exam.title }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"
+        onload="renderMathInElement(document.body, {delimiters: [{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}]});"></script>
+
+<div class="alert alert-info small d-flex justify-content-between align-items-center">
+  <span><strong>Read-only Student Preview</strong> · Duration: {{ exam.duration_minutes }} min · Template: {{ exam.template.name }}</span>
+  <a href="{% url 'exams_admin_online_exam_questions' exam.pk %}" class="btn btn-sm btn-outline-primary">Back to Builder</a>
+</div>
+
+{% for subj_name, qs in sections_map.items %}
+  <h3 class="h6 fw-bold mt-3 mb-2">{{ subj_name }} ({{ qs|length }})</h3>
+  {% for q in qs %}
+  <div class="card p-3 mb-2">
+    <div class="small fw-semibold mb-1">Question {{ forloop.counter }} ({{ q.question_type|title }})</div>
+    <div>{{ q.text }}</div>
+    {% if q.image_url %}
+      <div class="mt-2"><img src="{{ q.image_url }}" alt="Diagram" style="max-width:100%; max-height:260px;"></div>
+    {% endif %}
+    {% if q.question_type == 'single' %}
+      <div class="mt-2">
+        {% for k, v in q.options.items %}
+          <div class="small border rounded p-2 mb-1"><strong>{{ k }}.</strong> {{ v }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+{% empty %}
+  <p class="text-muted">No questions assigned yet.</p>
+{% endfor %}
+{% endblock %}

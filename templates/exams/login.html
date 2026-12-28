@@ -1,0 +1,187 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Exam Portal — Sri NRI Junior College</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+  :root {
+    --maroon-deep: #3B0E17;
+    --maroon: #5C1626;
+    --vermilion: #C1440E;
+    --gold: #D9A441;
+    --ivory: #FFFDF8;
+    --ink: #241916;
+    --muted: #6F5E53;
+    --line: #E7DCCB;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: linear-gradient(160deg, var(--maroon-deep), var(--maroon) 55%, #481017 100%);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 24px;
+    color: var(--ink);
+  }
+  .card {
+    margin: auto;
+    width: 100%;
+    max-width: 440px;
+    background: var(--ivory);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0,0,0,0.45);
+  }
+  .card-banner {
+    background: linear-gradient(180deg, #3B0E17 0%, #5C1626 100%);
+    padding: 26px 28px 22px;
+    text-align: center;
+    color: #fff;
+    border-bottom: 3px solid var(--gold);
+  }
+  .logo-wrap {
+    width: 60px;
+    height: 60px;
+    margin: 0 auto 12px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.95);
+    padding: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .logo-wrap img { width: 100%; height: 100%; object-fit: contain; }
+  .college-name { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; }
+  .portal-sub { font-size: 12.5px; color: #F5E6C8; margin-top: 4px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .card-body { padding: 26px 28px 28px; }
+  h1 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .hint { font-size: 13.5px; color: var(--muted); margin-bottom: 18px; }
+  .alert {
+    padding: 10px 13px;
+    border-radius: 8px;
+    font-size: 13px;
+    margin-bottom: 14px;
+    border: 1px solid #FCA5A5;
+    background: #FEF2F2;
+    color: #991B1B;
+  }
+  .alert-warning { border-color: #FCD34D; background: #FFFBEB; color: #92400E; }
+  .alert-success { border-color: #6EE7B7; background: #ECFDF5; color: #065F46; }
+  .field { margin-bottom: 15px; }
+  .field label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .field input {
+    width: 100%;
+    padding: 11px 13px;
+    border: 1.5px solid var(--line);
+    border-radius: 8px;
+    font-size: 14.5px;
+    background: #fff;
+    color: var(--ink);
+  }
+  .field input:focus { outline: none; border-color: var(--vermilion); box-shadow: 0 0 0 3px rgba(193,68,14,0.14); }
+  .btn-submit {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--vermilion), #A6350D);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    box-shadow: 0 8px 20px rgba(193,68,14,0.3);
+  }
+  .btn-submit:hover { filter: brightness(1.05); }
+  .divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 18px 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .btn-google {
+    width: 100%;
+    padding: 11px;
+    border: 1.5px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .btn-google:hover { background: #F8F4EC; }
+  .foot { margin-top: 16px; text-align: center; font-size: 12px; color: var(--muted); }
+  .foot a { color: var(--maroon); text-decoration: none; font-weight: 600; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="card-banner">
+      <div class="logo-wrap">
+        <picture>
+          <source srcset="{% static 'images/sri_nri_logo.webp' %}" type="image/webp">
+          <img src="{% static 'sri_nri_logo.png' %}" alt="Sri NRI Junior College logo">
+        </picture>
+      </div>
+      <div class="college-name">Sri NRI Junior College</div>
+      <div class="portal-sub">Online Exam &amp; DPP Portal</div>
+    </div>
+    <div class="card-body">
+      <h1>Student Sign In</h1>
+      <p class="hint">Sign in using your admission number and password.</p>
+
+      {% if messages %}
+        {% for msg in messages %}
+          <div class="alert {% if msg.tags == 'warning' %}alert-warning{% elif msg.tags == 'success' %}alert-success{% endif %}">
+            {{ msg }}
+          </div>
+        {% endfor %}
+      {% endif %}
+
+      <form method="post" autocomplete="off">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next|default:'' }}">
+        <div class="field">
+          <label for="id_admission_number">Admission Number</label>
+          <input id="id_admission_number" name="admission_number" type="text" value="{{ admission_number|default:'' }}" placeholder="e.g. 24NRI0142" required autofocus>
+        </div>
+        <div class="field">
+          <label for="id_password">Password</label>
+          <input id="id_password" name="password" type="password" placeholder="Enter your password" required>
+        </div>
+        <button class="btn-submit" type="submit">
+          <i class="bi bi-box-arrow-in-right"></i> Sign In
+        </button>
+      </form>
+
+      {% if google_enabled %}
+      <div class="divider">OR</div>
+      <a class="btn-google" href="{% url 'exam_google_login' %}">
+        <i class="bi bi-google"></i> Sign in with Google
+      </a>
+      {% endif %}
+
+      <div class="foot">
+        Need help? Contact your section coordinator.<br>
+        <a href="{% url 'landing' %}">Back to college website</a>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block page_title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="mb-3">
+  <a href="{% url 'exams_admin_dpps' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back to DPPs</a>
+</div>
+<div class="card p-3" style="max-width:780px;">
+  <form method="post">
+    {% csrf_token %}
+    <div class="row g-2 mb-2">
+      <div class="col-md-6"><label class="form-label small fw-semibold">Title</label>{{ form.title }}</div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Chapter</label>{{ form.chapter }}</div>
+    </div>
+    <div class="mb-2"><label class="form-label small fw-semibold">Questions (Ready)</label>{{ form.questions }}</div>
+    <div class="mb-2"><label class="form-label small fw-semibold">Batches</label>{{ form.batches }}</div>
+    <div class="row g-2 mb-3">
+      <div class="col-md-6"><label class="form-label small fw-semibold">Visible From</label>{{ form.visible_from }}</div>
+      <div class="col-md-6"><label class="form-label small fw-semibold">Visible Until</label>{{ form.visible_until }}</div>
+    </div>
+    <div class="d-flex gap-4 mb-3">
+      <label class="form-check-label">{{ form.is_published }} Published</label>
+      <label class="form-check-label">{{ form.show_solutions }} Show Solutions</label>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Save DPP</button>
+  </form>
+</div>
+{% endblock %}

@@ -9,6 +9,8 @@ urlpatterns = [
     path('media/<path:path>', protected_media, name='protected_media'),
     path('privacy/', privacy_policy, name='privacy-policy'),
     path('admin/', admin.site.urls),
+    path('exam/', include('accounts.student_urls')),
+    path('exams-admin/', include('exams.urls')),
     path('', include('accounts.urls')),
     path('students/', include('students.urls')),
     path('attendance/', include('attendance.urls')),

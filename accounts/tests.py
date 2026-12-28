@@ -517,5 +517,200 @@ class FacultyPublicAccessTests(TestCase):
         self.assertContains(res, 'You do not have access to this page.')
 
 
+class StudentPhase1Tests(TestCase):
+    def setUp(self):
+        self.ay = AcademicYear.objects.create(
+            name='2026-2027',
+            is_active=True,
+            start_date='2026-06-01',
+            end_date='2027-04-30',
+        )
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
+        self.section = Section.objects.create(
+            group=self.group, year='1', name='A', academic_year=self.ay
+        )
+        self.student_user = User.objects.create_user(
+            username='26NRI0001',
+            password='TempPass123',
+            role=User.ROLE_STUDENT,
+            must_change_password=False,
+        )
+        self.student = Student.objects.create(
+            admission_number='26NRI0001',
+            name='Kiran Kumar',
+            mobile='9876543210',
+            email='kiran@example.com',
+            section=self.section,
+            academic_year=self.ay,
+            user=self.student_user,
+        )
+
+    def test_student_gets_403_on_every_staff_url(self):
+        self.client.force_login(self.student_user)
+        staff_urls = [
+            '/dashboard/',
+            '/dashboard/recent-admissions/',
+            '/dashboard/transactions/',
+            '/groups/',
+            '/groups/add/',
+            '/sections/add/',
+            '/users/',
+            '/users/add/',
+            '/login-logs/',
+            '/students/',
+            '/students/add/',
+            '/students/export/',
+            '/attendance/',
+            '/marks/',
+            '/fees/',
+            '/faculty/',
+            '/reports/',
+            '/lab/',
+            '/misc/',
+            '/whatsapp/status/',
+            '/whatsapp/analytics/',
+            '/chatbot/',
+            '/swecha/',
+            '/admin/',
+            '/media/students/photos/test.jpg',
+        ]
+        for url in staff_urls:
+            with self.subTest(url=url):
+                res = self.client.get(url)
+                self.assertEqual(res.status_code, 403, f'Expected 403 for student on {url}, got {res.status_code}')
+
+        # /exam/ is allowed
+        res_exam = self.client.get('/exam/')
+        self.assertEqual(res_exam.status_code, 200)
+
+    def test_login_with_admission_number_and_forced_password_change(self):
+        self.student_user.must_change_password = True
+        self.student_user.save(update_fields=['must_change_password'])
+
+        res = self.client.post('/exam/login/', {
+            'admission_number': '26nri0001',
+            'password': 'TempPass123',
+        })
+        self.assertRedirects(res, '/exam/change-password/', fetch_redirect_response=False)
+
+        # Visiting /exam/ while must_change_password=True redirects to change-password
+        res_home = self.client.get('/exam/')
+        self.assertRedirects(res_home, '/exam/change-password/', fetch_redirect_response=False)
+
+        # Changing password clears flag and allows /exam/
+        res_cp = self.client.post('/exam/change-password/', {
+            'old_password': 'TempPass123',
+            'new_password1': 'NewStrongPass#99',
+            'new_password2': 'NewStrongPass#99',
+        })
+        self.assertRedirects(res_cp, '/exam/', fetch_redirect_response=False)
+        self.student_user.refresh_from_db()
+        self.assertFalse(self.student_user.must_change_password)
+        self.assertEqual(self.client.get('/exam/').status_code, 200)
+
+    def test_single_active_session_per_student(self):
+        from django.test import Client
+        c1 = Client()
+        c2 = Client()
+
+        res1 = c1.post('/exam/login/', {
+            'admission_number': '26NRI0001',
+            'password': 'TempPass123',
+        })
+        self.assertRedirects(res1, '/exam/', fetch_redirect_response=False)
+        self.assertEqual(c1.get('/exam/').status_code, 200)
+
+        # Second login from another client invalidates first session
+        res2 = c2.post('/exam/login/', {
+            'admission_number': '26NRI0001',
+            'password': 'TempPass123',
+        })
+        self.assertRedirects(res2, '/exam/', fetch_redirect_response=False)
+        self.assertEqual(c2.get('/exam/').status_code, 200)
+
+        res1_after = c1.get('/exam/')
+        self.assertRedirects(res1_after, '/exam/login/?next=/exam/', fetch_redirect_response=False)
+
+    def test_google_signin_allows_saved_student_email_and_blocks_unknown_email(self):
+        from django.test import override_settings
+
+        with override_settings(GOOGLE_OAUTH_CLIENT_ID='cid', GOOGLE_OAUTH_CLIENT_SECRET='csec'):
+            # 1. Unknown email -> rejected, no self sign-up
+            session = self.client.session
+            session['google_oauth_state'] = 'state123'
+            session.save()
+            with patch('accounts.student_views.requests.post') as m_post, \
+                 patch('accounts.student_views.requests.get') as m_get:
+                m_post.return_value.json.return_value = {'access_token': 'tok'}
+                m_post.return_value.raise_for_status = lambda: None
+                m_get.return_value.json.return_value = {'email': 'stranger@example.com', 'email_verified': True}
+                m_get.return_value.raise_for_status = lambda: None
+
+                res = self.client.get('/exam/google-callback/?state=state123&code=abc')
+                self.assertRedirects(res, '/exam/login/', fetch_redirect_response=False)
+                self.assertFalse(User.objects.filter(email='stranger@example.com').exists())
+
+            # 2. Saved student email -> allowed
+            session = self.client.session
+            session['google_oauth_state'] = 'state456'
+            session.save()
+            with patch('accounts.student_views.requests.post') as m_post, \
+                 patch('accounts.student_views.requests.get') as m_get:
+                m_post.return_value.json.return_value = {'access_token': 'tok'}
+                m_post.return_value.raise_for_status = lambda: None
+                m_get.return_value.json.return_value = {'email': 'KIRAN@example.com', 'email_verified': True}
+                m_get.return_value.raise_for_status = lambda: None
+
+                res = self.client.get('/exam/google-callback/?state=state456&code=abc')
+                self.assertRedirects(res, '/exam/', fetch_redirect_response=False)
+
+    def test_bulk_create_student_accounts_excel_download_once(self):
+        import io
+        import openpyxl
+        from django.contrib.admin.sites import AdminSite
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from .admin import SectionAdmin
+
+        s2 = Student.objects.create(
+            admission_number='26NRI0002',
+            name='Meena Reddy',
+            mobile='9876543211',
+            section=self.section,
+            academic_year=self.ay,
+        )
+        admin_user = User.objects.create_superuser(
+            username='super_adm', password='Password@123', email='adm@example.com'
+        )
+        req = self.client.get('/').wsgi_request
+        req.user = admin_user
+        setattr(req, '_messages', FallbackStorage(req))
+
+        sec_admin = SectionAdmin(Section, AdminSite())
+        res = sec_admin.bulk_create_student_accounts_action(req, Section.objects.filter(pk=self.section.pk))
+        self.assertIsNotNone(res)
+        self.assertEqual(
+            res['Content-Type'],
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+
+        s2.refresh_from_db()
+        self.assertIsNotNone(s2.user)
+        self.assertEqual(s2.user.role, User.ROLE_STUDENT)
+        self.assertTrue(s2.user.must_change_password)
+
+        wb = openpyxl.load_workbook(io.BytesIO(res.content))
+        ws = wb.active
+        rows = list(ws.iter_rows(values_only=True))
+        self.assertEqual(len(rows), 2)  # header + s2 (s1 already had account)
+        self.assertEqual(rows[1][0], '26NRI0002')
+        temp_pw = rows[1][4]
+        self.assertTrue(s2.user.check_password(temp_pw))
+
+        # Running again skips s2 because account already exists
+        res2 = sec_admin.bulk_create_student_accounts_action(req, Section.objects.filter(pk=self.section.pk))
+        self.assertIsNone(res2)
+
+
+
 
 

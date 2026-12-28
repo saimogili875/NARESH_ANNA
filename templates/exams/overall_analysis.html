@@ -1,0 +1,71 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Overall Performance — Sri NRI Junior College</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #F8FAFC; color: #0F172A; }
+  header { background: #3B0E17; color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #D9A441; }
+  header a { color: #F5E6C8; text-decoration: none; font-weight: 600; font-size: 13.5px; }
+  .wrap { max-width: 960px; margin: 24px auto; padding: 0 20px; }
+  .card { background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; padding: 20px; margin-bottom: 18px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { border-bottom: 1px solid #E2E8F0; padding: 10px; text-align: left; }
+  th { background: #F8FAFC; color: #475569; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <div style="font-weight:700; font-size:16px;">My Overall Performance</div>
+      <div style="font-size:12px; color:#F5E6C8;">{{ student.name }} ({{ student.admission_number }})</div>
+    </div>
+    <a href="{% url 'exam_home' %}">Portal Home</a>
+  </header>
+  <main class="wrap">
+    <div class="card">
+      <h2 style="font-size:17px; margin-top:0;">Score Trend Across Tests</h2>
+      <table>
+        <thead><tr><th>Exam</th><th>Date</th><th>Score</th><th>Percentage</th><th>Accuracy</th><th>Action</th></tr></thead>
+        <tbody>
+          {% for t in trend %}
+          <tr>
+            <td style="font-weight:700;">{{ t.title }}</td>
+            <td>{{ t.date|date:"d M Y" }}</td>
+            <td>{{ t.score }} / {{ t.max_score }}</td>
+            <td>{{ t.percentage }}%</td>
+            <td>{{ t.accuracy }}%</td>
+            <td><a href="{% url 'exam_result' t.exam_id %}">Detailed Analysis</a></td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" style="color:#64748B;">No released exam results yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:17px; margin-top:0;">Weak Chapters (Your Attempts)</h2>
+      <table>
+        <thead><tr><th>Subject</th><th>Chapter</th><th>Attempted</th><th>Correct</th><th>Accuracy</th><th>Marks Lost</th></tr></thead>
+        <tbody>
+          {% for w in weak_chapters %}
+          <tr>
+            <td>{{ w.subject }}</td>
+            <td style="font-weight:600;">{{ w.chapter }}</td>
+            <td>{{ w.attempted }}</td>
+            <td>{{ w.correct }}</td>
+            <td>{{ w.accuracy }}%</td>
+            <td style="color:#DC2626;">-{{ w.marks_lost }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" style="color:#64748B;">No chapter data yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </main>
+</body>
+</html>

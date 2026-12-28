@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}Question Bank{% endblock %}
+{% block page_title %}Question Bank{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div class="d-flex gap-2 flex-wrap">
+    <a href="{% url 'exams_admin_batches' %}" class="btn btn-outline-secondary btn-sm">Batches</a>
+    <a href="{% url 'exams_admin_chapters' %}" class="btn btn-outline-secondary btn-sm">Chapters</a>
+  </div>
+  <div class="d-flex gap-2 flex-wrap">
+    <a href="{% url 'exams_admin_question_upload' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-excel"></i> Excel Bulk Upload</a>
+    <a href="{% url 'exams_admin_question_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Add Question</a>
+  </div>
+</div>
+
+<form method="get" class="card p-3 mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Subject</label>
+      <select name="subject" class="form-select form-select-sm">
+        <option value="">All Subjects</option>
+        {% for s in subjects %}
+          <option value="{{ s.pk }}" {% if filters.subject == s.pk|stringformat:"s" %}selected{% endif %}>{{ s.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Chapter</label>
+      <select name="chapter" class="form-select form-select-sm">
+        <option value="">All Chapters</option>
+        {% for c in chapters %}
+          <option value="{{ c.pk }}" {% if filters.chapter == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Type</label>
+      <select name="question_type" class="form-select form-select-sm">
+        <option value="">All</option>
+        <option value="single" {% if filters.question_type == 'single' %}selected{% endif %}>Single Choice</option>
+        <option value="numerical" {% if filters.question_type == 'numerical' %}selected{% endif %}>Numerical</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold">Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="">All</option>
+        <option value="ready" {% if filters.status == 'ready' %}selected{% endif %}>Ready</option>
+        <option value="draft" {% if filters.status == 'draft' %}selected{% endif %}>Draft</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <button type="submit" class="btn btn-primary btn-sm w-100">Filter</button>
+    </div>
+  </div>
+</form>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Question</th>
+          <th>Chapter</th>
+          <th>Type</th>
+          <th>Difficulty</th>
+          <th>Status</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for q in page_obj %}
+        <tr>
+          <td class="small">{{ q.text|truncatechars:85 }}</td>
+          <td class="small text-muted">{{ q.chapter }}</td>
+          <td class="small">{{ q.get_question_type_display }}</td>
+          <td class="small">{{ q.get_difficulty_display }}</td>
+          <td><span class="badge {% if q.status == 'ready' %}bg-success{% else %}bg-warning text-dark{% endif %}">{{ q.get_status_display }}</span></td>
+          <td class="text-end"><a href="{% url 'exams_admin_question_edit' q.pk %}" class="btn btn-sm btn-outline-primary">Edit</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="text-center text-muted py-4">No questions found.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

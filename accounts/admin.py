@@ -111,6 +111,21 @@ class GroupAdmin(admin.ModelAdmin):
 class SectionAdmin(admin.ModelAdmin):
     list_display = ('__str__', 'group', 'year', 'name', 'academic_year')
     list_filter = ('year', 'group', 'academic_year')
+    actions = ['bulk_create_student_accounts_action']
+
+    @admin.action(description='Create student login accounts & download one-time Excel')
+    def bulk_create_student_accounts_action(self, request, queryset):
+        from .student_accounts import bulk_create_student_accounts
+        students_qs = Student.objects.filter(section__in=queryset)
+        response = bulk_create_student_accounts(students_qs, filename='section_student_accounts.xlsx')
+        if response is None:
+            self.message_user(
+                request,
+                'No active students without existing login accounts were found in the selected section(s).',
+                level=messages.WARNING,
+            )
+            return None
+        return response
 
     def get_deleted_objects(self, objs, request):
         deleted_objects, model_count, perms_needed, protected = super().get_deleted_objects(objs, request)

@@ -1,3 +1,4 @@
+from django.http import HttpResponseForbidden
 from django.shortcuts import redirect
 from django.contrib import messages
 from django.contrib.auth import logout as auth_logout
@@ -13,7 +14,10 @@ from django.conf import settings
 
 # Not idle-based — expires regardless of activity.
 
-_EXPIRY_SKIP_PREFIXES = ('/static/', '/media/', '/login/', '/logout/', '/admin/')
+_EXPIRY_SKIP_PREFIXES = (
+    '/static/', '/media/', '/login/', '/logout/', '/admin/',
+    '/exam/login/', '/exam/logout/', '/exam/google-login/', '/exam/google-callback/',
+)
 
 
 class SessionExpiryMiddleware:
@@ -102,6 +106,73 @@ class FacultyAccessMiddleware:
             if not allowed:
                 messages.error(request, "You do not have access to this page.")
                 return redirect('/attendance/')
+        return self.get_response(request)
+
+
+STUDENT_EXACT_ALLOWED_PATHS = {
+    '/login/',
+    '/logout/',
+}
+
+STUDENT_ALLOWED_PREFIXES = (
+    '/exam/',
+    '/static/',
+)
+
+STUDENT_PASSWORD_CHANGE_EXEMPT_PATHS = {
+    '/exam/change-password/',
+    '/exam/logout/',
+    '/logout/',
+    '/login/',
+}
+
+
+class StudentAccessMiddleware:
+    """Restrict student users strictly to /exam/, /login/, /logout/, and /static/.
+
+    Enforces single active session per student and mandatory first-login password change.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if (
+            not hasattr(request, 'user')
+            or not request.user.is_authenticated
+            or getattr(request.user, 'role', '') != 'student'
+        ):
+            return self.get_response(request)
+
+        # Single active session enforcement
+        active_key = getattr(request.user, 'active_session_key', '')
+        current_key = request.session.session_key or ''
+        if active_key and current_key != active_key:
+            session_id = request.session.get('login_session_id')
+            if session_id:
+                from .models import LoginSession
+                LoginSession.objects.filter(pk=session_id, is_active=True).update(
+                    is_active=False, logout_time=timezone.now()
+                )
+            auth_logout(request)
+            messages.warning(request, 'You were logged out because your account was signed in elsewhere.')
+            return redirect('/exam/login/')
+
+        path = request.path
+        allowed = (
+            path in STUDENT_EXACT_ALLOWED_PATHS
+            or any(path.startswith(p) for p in STUDENT_ALLOWED_PREFIXES)
+        )
+        if not allowed:
+            return HttpResponseForbidden('Forbidden')
+
+        if (
+            getattr(request.user, 'must_change_password', False)
+            and path not in STUDENT_PASSWORD_CHANGE_EXEMPT_PATHS
+            and not path.startswith('/static/')
+        ):
+            return redirect('/exam/change-password/')
+
         return self.get_response(request)
 
 

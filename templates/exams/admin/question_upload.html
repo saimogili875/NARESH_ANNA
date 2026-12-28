@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+{% block title %}Excel Bulk Upload{% endblock %}
+{% block page_title %}Question Bank — Excel Bulk Upload{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <a href="{% url 'exams_admin_questions' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back to Question Bank</a>
+  <a href="{% url 'exams_admin_question_template' %}" class="btn btn-outline-success btn-sm"><i class="bi bi-download"></i> Download Excel Template</a>
+</div>
+
+<div class="card p-3 mb-3">
+  <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+    {% csrf_token %}
+    <div class="col-md-8">
+      <label class="form-label small fw-semibold">Upload .xlsx file for validation preview</label>
+      {{ form.file }}
+    </div>
+    <div class="col-md-4">
+      <button type="submit" class="btn btn-primary btn-sm w-100">Preview &amp; Validate</button>
+    </div>
+  </form>
+</div>
+
+{% if preview_rows is not None %}
+<div class="card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+      <span class="badge bg-success me-1">Valid: {{ valid_count }}</span>
+      <span class="badge bg-danger">Errors: {{ error_count }}</span>
+    </div>
+    {% if valid_count > 0 %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="confirm" value="1">
+      <button type="submit" class="btn btn-success btn-sm">Import {{ valid_count }} Valid Question(s)</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Row</th>
+          <th>Subject / Chapter</th>
+          <th>Type</th>
+          <th>Question</th>
+          <th>Answer</th>
+          <th>Validation</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in preview_rows %}
+        <tr class="{% if r.errors %}table-danger{% else %}table-success{% endif %}">
+          <td class="small">{{ r.row_num }}</td>
+          <td class="small">{{ r.subject_name }} / {{ r.chapter_name }}</td>
+          <td class="small">{{ r.question_type }}</td>
+          <td class="small">{{ r.text|truncatechars:60 }}</td>
+          <td class="small fw-semibold">{{ r.correct_answer }}</td>
+          <td class="small">
+            {% if r.errors %}
+              {{ r.errors|join:" " }}
+            {% else %}
+              OK
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

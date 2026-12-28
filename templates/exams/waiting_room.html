@@ -1,0 +1,57 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Waiting Room — {{ exam.title }}</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; background: #F8FAFC; color: #0F172A; display: flex; flex-direction: column; min-height: 100vh; }
+  header { background: #3B0E17; color: #fff; padding: 14px 24px; display: flex; align-items: center; justify-content: space-between; border-bottom: 3px solid #D9A441; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+  .brand img { width: 34px; height: 34px; border-radius: 6px; background: #fff; padding: 3px; object-fit: contain; }
+  .card { margin: auto; max-width: 480px; width: 92%; background: #fff; border: 1px solid #E2E8F0; border-radius: 16px; padding: 28px; text-align: center; box-shadow: 0 10px 30px rgba(15,23,42,0.08); }
+  .pos { font-size: 44px; font-weight: 800; color: #C1440E; margin: 12px 0; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img src="{% static 'sri_nri_logo.png' %}" alt="Sri NRI Junior College">
+      <span>Sri NRI Junior College — Exam Waiting Room</span>
+    </div>
+    <div style="font-size:13.5px;">{{ student.name }} ({{ student.admission_number }})</div>
+  </header>
+  <main class="card">
+    <h1 style="font-size:20px; margin:0 0 6px;">{{ exam.title }}</h1>
+    <p style="color:#475569; font-size:14px; margin:0;">You are in the admission queue. Your exam timer starts only when you are admitted.</p>
+    <div class="pos" id="posNum">#{{ position }}</div>
+    <p style="font-size:13px; color:#64748B;">Position in line (up to {{ max_per_min }} students admitted per minute)</p>
+    <p id="statusMsg" style="font-size:13px; color:#2563EB; margin-top:14px;">Checking queue automatically...</p>
+  </main>
+  <script>
+    (function() {
+      const url = '{% url "exam_waiting_status" exam.pk %}';
+      function poll() {
+        fetch(url)
+          .then(r => r.json())
+          .then(data => {
+            if (data.admitted && data.redirect_url) {
+              window.location.href = data.redirect_url;
+              return;
+            }
+            if (data.error) {
+              document.getElementById('statusMsg').textContent = data.error;
+              return;
+            }
+            if (typeof data.position === 'number') {
+              document.getElementById('posNum').textContent = '#' + data.position;
+            }
+          })
+          .catch(() => {});
+      }
+      setInterval(poll, 2000);
+    })();
+  </script>
+</body>
+</html>

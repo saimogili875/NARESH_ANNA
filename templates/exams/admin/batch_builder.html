@@ -1,0 +1,183 @@
+{% extends 'base.html' %}
+{% block title %}{% if batch %}Manage Batch{% else %}Create Batch{% endif %}{% endblock %}
+{% block page_title %}{% if batch %}Manage Batch: {{ batch.name }}{% else %}Create Exam Batch{% endif %}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <a href="{% url 'exams_admin_batches' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back to Batches</a>
+  {% if batch %}
+  <form method="post" action="{% url 'exams_admin_batch_create_accounts' batch.pk %}">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-success btn-sm">
+      <i class="bi bi-file-earmark-excel"></i> Create Student Accounts &amp; Download Excel
+    </button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card p-3">
+      <h3 class="h6 fw-bold mb-3">1. Batch Details &amp; Add Students</h3>
+      <form method="post" id="batchForm">
+        {% csrf_token %}
+        <div class="row g-2 mb-3">
+          <div class="col-md-7">
+            <label class="form-label small fw-semibold">Batch Name</label>
+            {{ form.name }}
+            {% if form.name.errors %}<div class="text-danger small">{{ form.name.errors.0 }}</div>{% endif %}
+          </div>
+          <div class="col-md-5">
+            <label class="form-label small fw-semibold">Academic Year</label>
+            {{ form.academic_year }}
+            {% if form.academic_year.errors %}<div class="text-danger small">{{ form.academic_year.errors.0 }}</div>{% endif %}
+          </div>
+        </div>
+
+        <hr>
+        <h4 class="h6 fw-bold mb-2">2. Pick Group &rarr; Section &rarr; Tick Students</h4>
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Group</label>
+            <select id="groupSelect" name="group_id" class="form-select">
+              <option value="">-- Select Group --</option>
+              {% for g in groups %}
+                <option value="{{ g.pk }}" {% if selected_group_id == g.pk|stringformat:"s" %}selected{% endif %}>{{ g.name }} ({{ g.code }})</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Section</label>
+            <select id="sectionSelect" name="section_id" class="form-select">
+              <option value="">-- Select Section --</option>
+              {% for s in sections %}
+                <option value="{{ s.pk }}" {% if selected_section_id == s.pk|stringformat:"s" %}selected{% endif %}>{{ s }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <div id="studentsBox" class="border rounded p-2 mb-3" style="max-height:300px; overflow-y:auto;">
+          {% if section_students %}
+            <div class="d-flex justify-content-between align-items-center mb-2 px-1">
+              <span class="small text-muted">{{ section_students|length }} active student(s)</span>
+              <button type="button" class="btn btn-link btn-sm p-0" id="selectAllBtn">Select All</button>
+            </div>
+            {% for st in section_students %}
+              <label class="d-flex align-items-center gap-2 p-1 rounded hover-bg">
+                <input type="checkbox" name="student_ids" value="{{ st.pk }}" class="student-chk" {% if st.pk in existing_ids %}checked{% endif %}>
+                <span class="small"><strong>{{ st.admission_number }}</strong> — {{ st.name }}</span>
+              </label>
+            {% endfor %}
+          {% else %}
+            <p class="text-muted small mb-0 p-2">Select a group and section to load students.</p>
+          {% endif %}
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-sm">
+          <i class="bi bi-check2-circle"></i> Save Batch &amp; Add Selected Students
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card p-3">
+      <h3 class="h6 fw-bold mb-2">Current Batch Roster ({{ batch_students.count }})</h3>
+      {% if batch and batch_students %}
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="name" value="{{ batch.name }}">
+        <input type="hidden" name="academic_year" value="{{ batch.academic_year_id }}">
+        <div style="max-height:380px; overflow-y:auto;" class="mb-2">
+          <table class="table table-sm mb-0">
+            <thead>
+              <tr>
+                <th>Remove</th>
+                <th>Adm No</th>
+                <th>Name</th>
+                <th>Section</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for st in batch_students %}
+              <tr>
+                <td><input type="checkbox" name="remove_student_ids" value="{{ st.pk }}"></td>
+                <td class="small fw-semibold">{{ st.admission_number }}</td>
+                <td class="small">{{ st.name }}</td>
+                <td class="small text-muted">{{ st.section }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <button type="submit" class="btn btn-outline-danger btn-sm">Remove Checked</button>
+      </form>
+      {% else %}
+        <p class="text-muted small mb-0">No students in this batch yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  const groupSel = document.getElementById('groupSelect');
+  const secSel = document.getElementById('sectionSelect');
+  const box = document.getElementById('studentsBox');
+  const existing = new Set([{% for id in existing_ids %}{{ id }},{% endfor %}]);
+
+  groupSel.addEventListener('change', function() {
+    secSel.innerHTML = '<option value="">-- Select Section --</option>';
+    box.innerHTML = '<p class="text-muted small mb-0 p-2">Select a section to load students.</p>';
+    if (!this.value) return;
+    fetch('{% url "exams_admin_api_sections" %}?group_id=' + encodeURIComponent(this.value))
+      .then(r => r.json())
+      .then(data => {
+        (data.sections || []).forEach(s => {
+          const opt = document.createElement('option');
+          opt.value = s.id;
+          opt.textContent = s.label;
+          secSel.appendChild(opt);
+        });
+      });
+  });
+
+  secSel.addEventListener('change', function() {
+    if (!this.value) {
+      box.innerHTML = '<p class="text-muted small mb-0 p-2">Select a section to load students.</p>';
+      return;
+    }
+    fetch('{% url "exams_admin_api_students" %}?section_id=' + encodeURIComponent(this.value))
+      .then(r => r.json())
+      .then(data => {
+        const list = data.students || [];
+        if (!list.length) {
+          box.innerHTML = '<p class="text-muted small mb-0 p-2">No active students in this section.</p>';
+          return;
+        }
+        let html = '<div class="d-flex justify-content-between align-items-center mb-2 px-1">' +
+          '<span class="small text-muted">' + list.length + ' active student(s)</span>' +
+          '<button type="button" class="btn btn-link btn-sm p-0" id="selectAllBtn">Select All</button></div>';
+        list.forEach(st => {
+          const checked = existing.has(st.id) ? 'checked' : '';
+          html += '<label class="d-flex align-items-center gap-2 p-1 rounded">' +
+            '<input type="checkbox" name="student_ids" value="' + st.id + '" class="student-chk" ' + checked + '>' +
+            '<span class="small"><strong>' + st.admission_number + '</strong> — ' + st.name + '</span></label>';
+        });
+        box.innerHTML = html;
+        bindSelectAll();
+      });
+  });
+
+  function bindSelectAll() {
+    const btn = document.getElementById('selectAllBtn');
+    if (btn) {
+      btn.onclick = function() {
+        box.querySelectorAll('.student-chk').forEach(c => { c.checked = true; });
+      };
+    }
+  }
+  bindSelectAll();
+})();
+</script>
+{% endblock %}

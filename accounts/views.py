@@ -201,6 +201,10 @@ def login_view(request):
     if request.user.is_authenticated:
         if getattr(request.user, 'role', '') == 'faculty':
             return redirect('/attendance/')
+        if getattr(request.user, 'role', '') == User.ROLE_STUDENT:
+            if request.user.must_change_password:
+                return redirect('exam_change_password')
+            return redirect('exam_home')
         return redirect('dashboard')
 
     next_url = request.POST.get('next') or request.GET.get('next', '')
@@ -269,6 +273,19 @@ def login_view(request):
                                 username=auth_username,
                                 password=form.cleaned_data['password'])
             if user:
+                if user.role == User.ROLE_STUDENT:
+                    from .student_views import complete_student_login
+                    complete_student_login(request, user)
+                    if user.must_change_password:
+                        return redirect('exam_change_password')
+                    if next_url and url_has_allowed_host_and_scheme(
+                        next_url,
+                        allowed_hosts={request.get_host()},
+                        require_https=request.is_secure(),
+                    ):
+                        return redirect(next_url)
+                    return redirect('exam_home')
+
                 login(request, user)
                 # --- Create LoginSession & LoginLog ---
                 session_obj = LoginSession.objects.create(
@@ -345,6 +362,12 @@ def login_logs_view(request):
 
 def logout_view(request):
     # --- Close LoginSession ---
+    is_student = request.user.is_authenticated and getattr(request.user, 'role', '') == User.ROLE_STUDENT
+    if is_student:
+        current_key = request.session.session_key or ''
+        if current_key and request.user.active_session_key == current_key:
+            request.user.active_session_key = ''
+            request.user.save(update_fields=['active_session_key'])
     session_id = request.session.get('login_session_id')
     if session_id:
         try:
@@ -353,6 +376,8 @@ def logout_view(request):
         except LoginSession.DoesNotExist:
             pass
     logout(request)
+    if is_student:
+        return redirect('exam_login')
     return redirect('login')
 
 

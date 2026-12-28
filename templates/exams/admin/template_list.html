@@ -1,0 +1,51 @@
+{% extends 'base.html' %}
+{% block title %}Exam Templates{% endblock %}
+{% block page_title %}Exam Templates{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div class="d-flex gap-2">
+    <a href="{% url 'exams_admin_online_exams' %}" class="btn btn-outline-secondary btn-sm">Online Exams</a>
+    <a href="{% url 'exams_admin_questions' %}" class="btn btn-outline-secondary btn-sm">Question Bank</a>
+  </div>
+  <div class="d-flex gap-2">
+    <form method="post" action="{% url 'exams_admin_template_seed_jee' %}">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-outline-success btn-sm"><i class="bi bi-stars"></i> Create JEE Main Preset</button>
+    </form>
+    <a href="{% url 'exams_admin_template_add' %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> New Template</a>
+  </div>
+</div>
+
+<div class="card">
+  <table class="table table-hover mb-0">
+    <thead>
+      <tr>
+        <th>Template Name</th>
+        <th>Duration</th>
+        <th>Sections</th>
+        <th>Total Questions</th>
+        <th>Total Marks</th>
+        <th class="text-end">Action</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for t in templates %}
+      <tr>
+        <td class="fw-semibold">{{ t.name }}</td>
+        <td>{{ t.duration_minutes }} min</td>
+        <td class="small">
+          {% for s in t.sections.all %}
+            <span class="badge bg-light text-dark border me-1">{{ s.subject.name }} {{ s.get_question_type_display }}: {{ s.question_count }} (+{{ s.marks_correct }}/-{{ s.marks_wrong }})</span>
+          {% endfor %}
+        </td>
+        <td>{{ t.total_questions }}</td>
+        <td>{{ t.total_marks }}</td>
+        <td class="text-end"><a href="{% url 'exams_admin_template_edit' t.pk %}" class="btn btn-sm btn-outline-primary">Edit</a></td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="text-center text-muted py-4">No exam templates yet. Click "Create JEE Main Preset" or "New Template".</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Results — {{ exam.title }}{% endblock %}
+{% block page_title %}Exam Results: {{ exam.title }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <a href="{% url 'exams_admin_online_exams' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back to Online Exams</a>
+  <div class="d-flex gap-2 flex-wrap">
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="toggle_release" value="1">
+      <button type="submit" class="btn btn-sm {% if exam.result_released %}btn-warning{% else %}btn-success{% endif %}">
+        {% if exam.result_released %}Hide Results from Students{% else %}Release Results to Students{% endif %}
+      </button>
+    </form>
+    {% if selected_batch %}
+    <a href="?batch_id={{ selected_batch.pk }}&export=xlsx" class="btn btn-primary btn-sm">
+      <i class="bi bi-file-earmark-excel"></i> Export Excel
+    </a>
+    {% endif %}
+  </div>
+</div>
+
+<form method="get" class="card p-3 mb-3">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-5">
+      <label class="form-label small fw-semibold">Select Batch</label>
+      <select name="batch_id" class="form-select form-select-sm" onchange="this.form.submit()">
+        {% for b in batches %}
+          <option value="{{ b.pk }}" {% if selected_batch and selected_batch.pk == b.pk %}selected{% endif %}>{{ b.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+  </div>
+</form>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead>
+        <tr>
+          <th>Adm No</th>
+          <th>Student Name</th>
+          <th>Status</th>
+          <th>Total Score</th>
+          <th>Accuracy</th>
+          <th>Subject Scores</th>
+          <th>Tab Switches</th>
+          <th>Submitted</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td class="fw-semibold small">{{ r.admission_number }}</td>
+          <td class="small">{{ r.name }}</td>
+          <td><span class="badge {% if r.status == 'Submitted' %}bg-success{% else %}bg-secondary{% endif %}">{{ r.status }}</span></td>
+          <td class="fw-bold">{% if r.total_score is not None %}{{ r.total_score }}{% else %}&mdash;{% endif %}</td>
+          <td class="small">{% if r.accuracy is not None %}{{ r.accuracy }}%{% else %}&mdash;{% endif %}</td>
+          <td class="small">
+            {% for subj, val in r.subject_scores.items %}
+              <span class="badge bg-light text-dark border me-1">{{ subj }}: {{ val }}</span>
+            {% empty %}&mdash;{% endfor %}
+          </td>
+          <td class="small">{{ r.tab_switches }}</td>
+          <td class="small text-muted">{{ r.submitted_at|date:"d M H:i"|default:"—" }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="text-center text-muted py-4">No students in selected batch.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

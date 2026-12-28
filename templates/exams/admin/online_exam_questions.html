@@ -1,0 +1,56 @@
+{% extends 'base.html' %}
+{% block title %}Pick Questions — {{ exam.title }}{% endblock %}
+{% block page_title %}Questions: {{ exam.title }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <a href="{% url 'exams_admin_online_exams' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back to Online Exams</a>
+  <div class="d-flex gap-2">
+    <a href="{% url 'exams_admin_online_exam_preview' exam.pk %}" class="btn btn-outline-dark btn-sm">Preview as Student</a>
+    <form method="post" action="{% url 'exams_admin_online_exam_publish' exam.pk %}">
+      {% csrf_token %}
+      {% if exam.is_published %}
+        <input type="hidden" name="action" value="unpublish">
+        <button type="submit" class="btn btn-warning btn-sm">Unpublish</button>
+      {% else %}
+        <input type="hidden" name="action" value="publish">
+        <button type="submit" class="btn btn-success btn-sm">Publish Exam</button>
+      {% endif %}
+    </form>
+  </div>
+</div>
+
+{% if validation_errors %}
+<div class="alert alert-warning small">
+  <strong>Template count check:</strong> {{ validation_errors|join:" " }}
+</div>
+{% else %}
+<div class="alert alert-success small">
+  All template section question counts match! Ready to publish.
+</div>
+{% endif %}
+
+<form method="post">
+  {% csrf_token %}
+  {% for row in section_rows %}
+  <div class="card p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h3 class="h6 fw-bold mb-0">{{ row.section.subject.name }} — {{ row.section.get_question_type_display }}</h3>
+      <span class="badge {% if row.selected_count == row.section.question_count %}bg-success{% else %}bg-warning text-dark{% endif %}">
+        Selected: {{ row.selected_count }} / {{ row.section.question_count }}
+      </span>
+    </div>
+    <div style="max-height:240px; overflow-y:auto;">
+      {% for q in row.pool %}
+      <label class="d-flex align-items-start gap-2 p-1 border-bottom">
+        <input type="checkbox" name="question_ids" value="{{ q.pk }}" {% if q.pk in assigned_ids %}checked{% endif %}>
+        <span class="small"><strong>[{{ q.chapter.name }}]</strong> {{ q.text|truncatechars:110 }}</span>
+      </label>
+      {% empty %}
+      <p class="text-muted small mb-0">No ready questions found for this subject and type.</p>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  <button type="submit" class="btn btn-primary btn-sm">Save Selected Questions</button>
+</form>
+{% endblock %}
