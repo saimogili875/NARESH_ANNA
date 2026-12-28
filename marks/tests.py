@@ -113,7 +113,7 @@ class SubjectAllotmentTestCase(TestCase):
             'date': '2026-08-15',
         })
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'has no subjects attached')
+        self.assertContains(response, 'has no active subjects for group')
 
     def test_admin_inline_registration(self):
         self.assertIn(GroupCategoryConfigInline, ExamCategoryAdmin.inlines)
