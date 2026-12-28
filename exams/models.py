@@ -250,6 +250,12 @@ class OnlineExam(models.Model):
         blank=True,
         related_name='online_exams',
     )
+    students = models.ManyToManyField(
+        Student,
+        blank=True,
+        related_name='direct_online_exams',
+        help_text='Optional: assign individual students across any sections directly.',
+    )
     questions = models.ManyToManyField(
         Question,
         through='OnlineExamQuestion',

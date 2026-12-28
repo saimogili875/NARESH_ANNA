@@ -12,7 +12,11 @@
         {% if exam.result_released %}Hide Results from Students{% else %}Release Results to Students{% endif %}
       </button>
     </form>
-    {% if selected_batch %}
+    {% if is_direct %}
+    <a href="?batch_id=direct&export=xlsx" class="btn btn-primary btn-sm">
+      <i class="bi bi-file-earmark-excel"></i> Export Excel
+    </a>
+    {% elif selected_batch %}
     <a href="?batch_id={{ selected_batch.pk }}&export=xlsx" class="btn btn-primary btn-sm">
       <i class="bi bi-file-earmark-excel"></i> Export Excel
     </a>
@@ -28,6 +32,9 @@
         {% for b in batches %}
           <option value="{{ b.pk }}" {% if selected_batch and selected_batch.pk == b.pk %}selected{% endif %}>{{ b.name }}</option>
         {% endfor %}
+        {% if has_direct_students %}
+          <option value="direct" {% if is_direct %}selected{% endif %}>Direct Selected Students</option>
+        {% endif %}
       </select>
     </div>
   </div>

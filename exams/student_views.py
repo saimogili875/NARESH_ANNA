@@ -47,10 +47,8 @@ def get_exams_for_student(student):
     if not student:
         return OnlineExam.objects.none()
     return (
-        OnlineExam.objects.filter(
-            is_published=True,
-            batches__students=student,
-        )
+        OnlineExam.objects.filter(is_published=True)
+        .filter(Q(batches__students=student) | Q(students=student))
         .select_related('template')
         .distinct()
         .order_by('-window_start')

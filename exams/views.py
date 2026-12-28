@@ -114,9 +114,14 @@ def api_students_for_section(request):
     section_id = request.GET.get('section_id')
     if not section_id:
         return JsonResponse({'students': []})
-    qs = Student.objects.filter(section_id=section_id, is_active=True).order_by('admission_number')
+    qs = Student.objects.filter(section_id=section_id, is_active=True).select_related('section__group').order_by('admission_number')
     data = [
-        {'id': s.pk, 'admission_number': s.admission_number, 'name': s.name}
+        {
+            'id': s.pk,
+            'admission_number': s.admission_number,
+            'name': s.name,
+            'section': str(s.section or ''),
+        }
         for s in qs
     ]
     return JsonResponse({'students': data})
@@ -516,17 +521,28 @@ def online_exam_list(request):
 def online_exam_create_edit(request, pk=None):
     exam = get_object_or_404(OnlineExam, pk=pk) if pk else None
     form = OnlineExamForm(request.POST or None, instance=exam)
+    groups = Group.objects.all().order_by('name')
+    existing_students = (
+        exam.students.select_related('section__group').order_by('admission_number')
+        if exam else Student.objects.none()
+    )
     if request.method == 'POST' and form.is_valid():
-        obj = form.save(commit=False)
-        if not obj.pk:
-            obj.created_by = request.user
-        obj.save()
-        form.save_m2m()
+        with transaction.atomic():
+            obj = form.save(commit=False)
+            if not obj.pk:
+                obj.created_by = request.user
+            obj.save()
+            form.save_m2m()
+            if 'direct_students_submitted' in request.POST:
+                student_ids = request.POST.getlist('student_ids')
+                obj.students.set(Student.objects.filter(pk__in=student_ids, is_active=True))
         messages.success(request, f'Online exam "{obj.title}" saved.')
         return redirect('exams_admin_online_exam_questions', pk=obj.pk)
     return render(request, 'exams/admin/online_exam_form.html', {
         'form': form,
         'exam': exam,
+        'groups': groups,
+        'existing_students': existing_students,
         'title': 'Edit Online Exam' if exam else 'Create Online Exam',
     })
 
@@ -623,10 +639,13 @@ def online_exam_results(request, pk):
     batches = list(exam.batches.all().order_by('name'))
     selected_batch_id = request.GET.get('batch_id')
     selected_batch = None
-    if selected_batch_id:
+    is_direct = (selected_batch_id == 'direct')
+    if not is_direct and selected_batch_id:
         selected_batch = next((b for b in batches if str(b.pk) == str(selected_batch_id)), None)
-    if not selected_batch and batches:
+    if not is_direct and not selected_batch and batches:
         selected_batch = batches[0]
+    if not is_direct and not selected_batch and exam.students.exists():
+        is_direct = True
 
     if request.method == 'POST' and request.POST.get('toggle_release') == '1':
         exam.result_released = not exam.result_released
@@ -635,11 +654,16 @@ def online_exam_results(request, pk):
             request,
             f'Results {"released" if exam.result_released else "hidden"} for "{exam.title}".',
         )
-        return redirect(f"{request.path}?batch_id={selected_batch.pk if selected_batch else ''}")
+        target_param = 'direct' if is_direct else (selected_batch.pk if selected_batch else '')
+        return redirect(f"{request.path}?batch_id={target_param}")
 
     rows = []
-    if selected_batch:
-        students = list(selected_batch.students.filter(is_active=True).order_by('admission_number'))
+    if is_direct or selected_batch:
+        students = (
+            list(exam.students.filter(is_active=True).order_by('admission_number'))
+            if is_direct
+            else list(selected_batch.students.filter(is_active=True).order_by('admission_number'))
+        )
         attempts = {
             a.student_id: a
             for a in ExamAttempt.objects.filter(online_exam=exam, student__in=students).prefetch_related('answers')
@@ -684,7 +708,7 @@ def online_exam_results(request, pk):
                     'submitted_at': None,
                 })
 
-    if request.GET.get('export') == 'xlsx' and selected_batch:
+    if request.GET.get('export') == 'xlsx' and (is_direct or selected_batch):
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = 'Results'
@@ -708,12 +732,15 @@ def online_exam_results(request, pk):
             buf.getvalue(),
             content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
-        resp['Content-Disposition'] = f'attachment; filename="exam_{exam.pk}_batch_{selected_batch.pk}_results.xlsx"'
+        suffix = 'direct' if is_direct else f'batch_{selected_batch.pk}'
+        resp['Content-Disposition'] = f'attachment; filename="exam_{exam.pk}_{suffix}_results.xlsx"'
         return resp
 
     return render(request, 'exams/admin/online_exam_results.html', {
         'exam': exam,
         'batches': batches,
         'selected_batch': selected_batch,
+        'is_direct': is_direct,
+        'has_direct_students': exam.students.exists(),
         'rows': rows,
     })

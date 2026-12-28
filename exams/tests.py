@@ -841,3 +841,42 @@ class Phase7ResultsAndAnalysisTests(TestCase):
         wb = openpyxl.load_workbook(io.BytesIO(res_xlsx.content))
         rows = list(wb.active.iter_rows(values_only=True))
         self.assertEqual(len(rows), 3)  # header + 2 students in batch
+
+    def test_online_exam_direct_students_across_different_sections(self):
+        from datetime import timedelta
+        from .models import OnlineExam, OnlineExamQuestion
+
+        sec_b = Section.objects.create(group=self.group, year='1', name='B', academic_year=self.ay)
+        u_b = User.objects.create_user(username='26NRI799', password='Password@123', role=User.ROLE_STUDENT)
+        st_b = Student.objects.create(
+            admission_number='26NRI799', name='SecB Student', mobile='9000000799',
+            section=sec_b, academic_year=self.ay, user=u_b,
+        )
+
+        self.client.force_login(self.admin_user)
+        res = self.client.post(reverse('exams_admin_online_exam_add'), {
+            'title': 'Selected Multi-Section Exam',
+            'template': self.template.pk,
+            'window_start': (self.now - timedelta(minutes=5)).strftime('%Y-%m-%dT%H:%M'),
+            'window_end': (self.now + timedelta(minutes=90)).strftime('%Y-%m-%dT%H:%M'),
+            'duration_minutes': 60,
+            'late_entry_minutes': 30,
+            'direct_students_submitted': '1',
+            'student_ids': [self.student.pk, st_b.pk],
+        })
+        created_exam = OnlineExam.objects.get(title='Selected Multi-Section Exam')
+        self.assertRedirects(res, reverse('exams_admin_online_exam_questions', args=[created_exam.pk]), fetch_redirect_response=False)
+        self.assertEqual(set(created_exam.students.values_list('pk', flat=True)), {self.student.pk, st_b.pk})
+
+        OnlineExamQuestion.objects.create(online_exam=created_exam, question=self.q_phy, order=1)
+        OnlineExamQuestion.objects.create(online_exam=created_exam, question=self.q_mat, order=2)
+        created_exam.is_published = True
+        created_exam.save(update_fields=['is_published'])
+
+        # Selected students (from Sec A & Sec B) can access; unselected other_student gets 404
+        self.client.force_login(self.stu_user)
+        self.assertEqual(self.client.get(reverse('exam_instructions', args=[created_exam.pk])).status_code, 200)
+        self.client.force_login(u_b)
+        self.assertEqual(self.client.get(reverse('exam_instructions', args=[created_exam.pk])).status_code, 200)
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.client.get(reverse('exam_instructions', args=[created_exam.pk])).status_code, 404)
