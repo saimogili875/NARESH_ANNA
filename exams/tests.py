@@ -899,3 +899,94 @@ class Phase7ResultsAndAnalysisTests(TestCase):
         res_get = self.client.get(reverse('exams_admin_template_add'))
         self.assertContains(res_get, 'Add Section Row')
         self.assertContains(res_get, 'Create Subject')
+
+    def test_direct_quick_add_excel_upload_and_dpp_import_on_exam_and_dpp(self):
+        from datetime import timedelta
+        from .models import DPP, OnlineExam, OnlineExamQuestion
+
+        exam = OnlineExam.objects.create(
+            title='Direct Add Exam',
+            template=self.template,
+            window_start=self.now - timedelta(minutes=5),
+            window_end=self.now + timedelta(minutes=90),
+            duration_minutes=60,
+        )
+        dpp = DPP.objects.create(title='Direct DPP', chapter=self.ch_phy, is_published=True)
+
+        # Student gets 403 on all 4 new endpoints
+        self.client.force_login(self.stu_user)
+        for url in (
+            reverse('exams_admin_online_exam_quick_add', args=[exam.pk]),
+            reverse('exams_admin_online_exam_upload', args=[exam.pk]),
+            reverse('exams_admin_online_exam_import_dpp', args=[exam.pk]),
+            reverse('exams_admin_dpp_quick_add', args=[dpp.pk]),
+        ):
+            self.assertEqual(self.client.post(url, {}).status_code, 403)
+
+        self.client.force_login(self.admin_user)
+
+        # 1. Quick-add a single-choice question directly to the DPP
+        res_dpp_qa = self.client.post(reverse('exams_admin_dpp_quick_add', args=[dpp.pk]), {
+            'question_type': 'single',
+            'difficulty': 'easy',
+            'text': 'DPP direct question?',
+            'option_a': '10',
+            'option_b': '20',
+            'option_c': '30',
+            'option_d': '40',
+            'correct_answer': 'B',
+            'solution': 'Because B.',
+        })
+        self.assertRedirects(res_dpp_qa, reverse('exams_admin_dpp_edit', args=[dpp.pk]), fetch_redirect_response=False)
+        self.assertEqual(dpp.questions.count(), 1)
+
+        # 2. Import matching question from that DPP into the OnlineExam
+        res_imp = self.client.post(reverse('exams_admin_online_exam_import_dpp', args=[exam.pk]), {
+            'dpp_id': dpp.pk,
+        })
+        self.assertRedirects(res_imp, reverse('exams_admin_online_exam_questions', args=[exam.pk]), fetch_redirect_response=False)
+        self.assertEqual(exam.exam_questions.count(), 1)
+
+        # 3. Quick-add a numerical Maths question directly on the OnlineExam
+        res_exam_qa = self.client.post(reverse('exams_admin_online_exam_quick_add', args=[exam.pk]), {
+            'subject_id': self.maths.pk,
+            'question_type': 'numerical',
+            'chapter_name': 'Matrices',
+            'class_year': '2',
+            'difficulty': 'medium',
+            'text': 'Det of identity matrix?',
+            'correct_answer': '1',
+            'ideal_seconds': '60',
+        })
+        self.assertRedirects(res_exam_qa, reverse('exams_admin_online_exam_questions', args=[exam.pk]), fetch_redirect_response=False)
+        self.assertEqual(exam.exam_questions.count(), 2)
+        self.assertEqual(exam.validate_question_counts(), [])
+
+        # Exam can now be published!
+        self.client.post(reverse('exams_admin_online_exam_publish', args=[exam.pk]), {'action': 'publish'})
+        exam.refresh_from_db()
+        self.assertTrue(exam.is_published)
+
+        # 4. Direct Excel upload on OnlineExam
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append([
+            'subject', 'class_year', 'chapter', 'topic', 'difficulty',
+            'question_type', 'text', 'option_a', 'option_b', 'option_c', 'option_d',
+            'correct_answer', 'solution', 'ideal_seconds', 'status',
+        ])
+        ws.append([
+            'Physics', '1', 'Kinematics', 'Motion', 'easy',
+            'single', 'Excel direct Q?', 'A1', 'B1', 'C1', 'D1',
+            'A', 'Sol', '60', 'ready',
+        ])
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        upload = SimpleUploadedFile(
+            'direct.xlsx', buf.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        res_up = self.client.post(reverse('exams_admin_online_exam_upload', args=[exam.pk]), {'file': upload})
+        self.assertRedirects(res_up, reverse('exams_admin_online_exam_questions', args=[exam.pk]), fetch_redirect_response=False)
+        self.assertEqual(exam.exam_questions.count(), 3)

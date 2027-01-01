@@ -3,8 +3,10 @@ from decimal import Decimal, InvalidOperation
 
 import openpyxl
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction
+from django.db.models import Max
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -452,12 +454,94 @@ def dpp_create_edit(request, pk=None):
     if request.method == 'POST' and form.is_valid():
         obj = form.save()
         messages.success(request, f'DPP "{obj.title}" saved.')
-        return redirect('exams_admin_dpps')
+        return redirect('exams_admin_dpp_edit', pk=obj.pk)
     return render(request, 'exams/admin/dpp_form.html', {
         'form': form,
         'dpp': dpp,
         'title': 'Edit DPP' if dpp else 'Create DPP',
     })
+
+
+def _create_ready_question_from_post(request, subject, default_chapter=None):
+    """Validate and create a ready Question from quick-add POST fields."""
+    qtype = (request.POST.get('question_type') or Question.TYPE_SINGLE).strip()
+    if qtype not in {Question.TYPE_SINGLE, Question.TYPE_NUMERICAL}:
+        return None, 'Invalid question type.'
+
+    text = (request.POST.get('text') or '').strip()
+    if not text:
+        return None, 'Question text is required.'
+
+    chapter = default_chapter
+    chapter_name = (request.POST.get('chapter_name') or '').strip()
+    class_year = (request.POST.get('class_year') or '1').strip()
+    if class_year not in {'1', '2'}:
+        class_year = '1'
+    if chapter is None or chapter_name:
+        if not chapter_name:
+            return None, 'Chapter name is required.'
+        chapter, _ = Chapter.objects.get_or_create(
+            subject=subject,
+            name=chapter_name,
+            class_year=class_year,
+        )
+
+    difficulty = (request.POST.get('difficulty') or Question.DIFF_MEDIUM).strip()
+    if difficulty not in {Question.DIFF_EASY, Question.DIFF_MEDIUM, Question.DIFF_HARD}:
+        difficulty = Question.DIFF_MEDIUM
+
+    try:
+        ideal_seconds = max(10, int(request.POST.get('ideal_seconds') or 120))
+    except ValueError:
+        ideal_seconds = 120
+
+    options = {}
+    if qtype == Question.TYPE_SINGLE:
+        options = {
+            'A': (request.POST.get('option_a') or '').strip(),
+            'B': (request.POST.get('option_b') or '').strip(),
+            'C': (request.POST.get('option_c') or '').strip(),
+            'D': (request.POST.get('option_d') or '').strip(),
+        }
+
+    q = Question(
+        chapter=chapter,
+        topic=(request.POST.get('topic') or '').strip(),
+        difficulty=difficulty,
+        question_type=qtype,
+        text=text,
+        image=request.FILES.get('image'),
+        options=options,
+        correct_answer=(request.POST.get('correct_answer') or '').strip(),
+        solution=(request.POST.get('solution') or '').strip(),
+        ideal_seconds=ideal_seconds,
+        status=Question.STATUS_READY,
+        created_by=request.user,
+    )
+    try:
+        q.full_clean()
+    except ValidationError as exc:
+        return None, ' '.join(exc.messages)
+
+    q.save()
+    return q, None
+
+
+@admin_faculty_required
+@require_POST
+def dpp_quick_add_question(request, pk):
+    dpp = get_object_or_404(DPP.objects.select_related('chapter__subject'), pk=pk)
+    q, err = _create_ready_question_from_post(
+        request,
+        subject=dpp.chapter.subject,
+        default_chapter=dpp.chapter,
+    )
+    if err:
+        messages.error(request, f'Could not add question: {err}')
+    else:
+        dpp.questions.add(q)
+        messages.success(request, f'Question added to "{dpp.title}" and saved to Question Bank.')
+    return redirect('exams_admin_dpp_edit', pk=dpp.pk)
 
 
 @admin_faculty_required
@@ -593,12 +677,124 @@ def online_exam_questions(request, pk):
         })
 
     validation_errors = exam.validate_question_counts()
+    chapters_by_subject = {}
+    for ch in Chapter.objects.select_related('subject').order_by('name'):
+        chapters_by_subject.setdefault(ch.subject_id, []).append(ch.name)
+    dpps = DPP.objects.select_related('chapter__subject').order_by('-created_at')
+
     return render(request, 'exams/admin/online_exam_questions.html', {
         'exam': exam,
         'section_rows': section_rows,
         'assigned_ids': assigned_ids,
         'validation_errors': validation_errors,
+        'chapters_by_subject': chapters_by_subject,
+        'dpps': dpps,
     })
+
+
+@admin_faculty_required
+@require_POST
+def online_exam_quick_add_question(request, pk):
+    exam = get_object_or_404(OnlineExam.objects.select_related('template'), pk=pk)
+    subject = get_object_or_404(Subject, pk=request.POST.get('subject_id'))
+    q, err = _create_ready_question_from_post(request, subject=subject)
+    if err:
+        messages.error(request, f'Could not add question: {err}')
+        return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+    next_order = (exam.exam_questions.aggregate(m=Max('order')).get('m') or 0) + 1
+    OnlineExamQuestion.objects.get_or_create(
+        online_exam=exam,
+        question=q,
+        defaults={'order': next_order},
+    )
+    messages.success(request, f'Added new {q.get_question_type_display()} question to "{exam.title}".')
+    return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+
+@admin_faculty_required
+@require_POST
+def online_exam_upload_questions(request, pk):
+    exam = get_object_or_404(OnlineExam.objects.select_related('template'), pk=pk)
+    upload = request.FILES.get('file')
+    if not upload:
+        messages.error(request, 'Please select an .xlsx file to upload.')
+        return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+    valid_rows, preview_rows = _parse_question_excel(upload)
+    if not valid_rows:
+        err_sample = '; '.join(
+            f"Row {r['row_num']}: {', '.join(r['errors'])}"
+            for r in (preview_rows or []) if r.get('errors')
+        )[:300]
+        messages.error(request, f'No valid questions found in Excel. {err_sample}')
+        return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+    added = 0
+    with transaction.atomic():
+        next_order = (exam.exam_questions.aggregate(m=Max('order')).get('m') or 0) + 1
+        for item in valid_rows:
+            chapter, _ = Chapter.objects.get_or_create(
+                subject_id=item['subject_id'],
+                name=item['chapter_name'],
+                class_year=item['class_year'],
+            )
+            q = Question.objects.create(
+                chapter=chapter,
+                topic=item['topic'],
+                difficulty=item['difficulty'],
+                question_type=item['question_type'],
+                text=item['text'],
+                options=item['options'],
+                correct_answer=item['correct_answer'],
+                solution=item['solution'],
+                ideal_seconds=item['ideal_seconds'],
+                status=Question.STATUS_READY,
+                created_by=request.user,
+            )
+            OnlineExamQuestion.objects.create(online_exam=exam, question=q, order=next_order)
+            next_order += 1
+            added += 1
+
+    err_count = len([r for r in (preview_rows or []) if r.get('errors')])
+    msg = f'Uploaded and attached {added} question(s) to "{exam.title}".'
+    if err_count:
+        msg += f' ({err_count} row(s) skipped due to validation errors.)'
+    messages.success(request, msg)
+    return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+
+@admin_faculty_required
+@require_POST
+def online_exam_import_dpp(request, pk):
+    exam = get_object_or_404(OnlineExam.objects.select_related('template'), pk=pk)
+    dpp_id = request.POST.get('dpp_id')
+    if not dpp_id:
+        messages.warning(request, 'Select a DPP to import from.')
+        return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+    dpp = get_object_or_404(DPP, pk=dpp_id)
+    allowed_pairs = {
+        (sec.subject_id, sec.question_type)
+        for sec in exam.template.sections.all()
+    }
+    added = 0
+    with transaction.atomic():
+        next_order = (exam.exam_questions.aggregate(m=Max('order')).get('m') or 0) + 1
+        for q in dpp.questions.filter(status=Question.STATUS_READY).select_related('chapter'):
+            if (q.chapter.subject_id, q.question_type) not in allowed_pairs:
+                continue
+            _, created = OnlineExamQuestion.objects.get_or_create(
+                online_exam=exam,
+                question=q,
+                defaults={'order': next_order},
+            )
+            if created:
+                next_order += 1
+                added += 1
+
+    messages.success(request, f'Imported {added} matching question(s) from DPP "{dpp.title}".')
+    return redirect('exams_admin_online_exam_questions', pk=exam.pk)
 
 
 @admin_faculty_required

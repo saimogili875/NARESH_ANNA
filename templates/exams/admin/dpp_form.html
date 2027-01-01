@@ -5,24 +5,85 @@
 <div class="mb-3">
   <a href="{% url 'exams_admin_dpps' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back to DPPs</a>
 </div>
-<div class="card p-3" style="max-width:780px;">
-  <form method="post">
-    {% csrf_token %}
-    <div class="row g-2 mb-2">
-      <div class="col-md-6"><label class="form-label small fw-semibold">Title</label>{{ form.title }}</div>
-      <div class="col-md-6"><label class="form-label small fw-semibold">Chapter</label>{{ form.chapter }}</div>
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="card p-3">
+      <form method="post">
+        {% csrf_token %}
+        <div class="row g-2 mb-2">
+          <div class="col-md-6"><label class="form-label small fw-semibold">Title</label>{{ form.title }}</div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Chapter</label>{{ form.chapter }}</div>
+        </div>
+        <div class="mb-2"><label class="form-label small fw-semibold">Questions (Ready)</label>{{ form.questions }}</div>
+        <div class="mb-2"><label class="form-label small fw-semibold">Batches</label>{{ form.batches }}</div>
+        <div class="row g-2 mb-3">
+          <div class="col-md-6"><label class="form-label small fw-semibold">Visible From</label>{{ form.visible_from }}</div>
+          <div class="col-md-6"><label class="form-label small fw-semibold">Visible Until</label>{{ form.visible_until }}</div>
+        </div>
+        <div class="d-flex gap-4 mb-3">
+          <label class="form-check-label">{{ form.is_published }} Published</label>
+          <label class="form-check-label">{{ form.show_solutions }} Show Solutions</label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Save DPP</button>
+      </form>
     </div>
-    <div class="mb-2"><label class="form-label small fw-semibold">Questions (Ready)</label>{{ form.questions }}</div>
-    <div class="mb-2"><label class="form-label small fw-semibold">Batches</label>{{ form.batches }}</div>
-    <div class="row g-2 mb-3">
-      <div class="col-md-6"><label class="form-label small fw-semibold">Visible From</label>{{ form.visible_from }}</div>
-      <div class="col-md-6"><label class="form-label small fw-semibold">Visible Until</label>{{ form.visible_until }}</div>
+  </div>
+
+  {% if dpp %}
+  <div class="col-lg-5">
+    <div class="card p-3">
+      <h3 class="h6 fw-bold mb-2"><i class="bi bi-plus-circle"></i> Type New Question into this DPP</h3>
+      <p class="text-muted small mb-2">Chapter: <strong>{{ dpp.chapter }}</strong></p>
+      <form method="post" action="{% url 'exams_admin_dpp_quick_add' dpp.pk %}" enctype="multipart/form-data">
+        {% csrf_token %}
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small fw-semibold mb-1">Type</label>
+            <select name="question_type" id="dppQType" class="form-select form-select-sm">
+              <option value="single">Single Choice</option>
+              <option value="numerical">Numerical</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold mb-1">Difficulty</label>
+            <select name="difficulty" class="form-select form-select-sm">
+              <option value="easy">Easy</option>
+              <option value="medium" selected>Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold mb-1">Question Text *</label>
+          <textarea name="text" rows="2" class="form-control form-control-sm" required></textarea>
+        </div>
+        <div id="dppOpts" class="row g-2 mb-2">
+          <div class="col-6"><input type="text" name="option_a" class="form-control form-control-sm" placeholder="Option A"></div>
+          <div class="col-6"><input type="text" name="option_b" class="form-control form-control-sm" placeholder="Option B"></div>
+          <div class="col-6"><input type="text" name="option_c" class="form-control form-control-sm" placeholder="Option C"></div>
+          <div class="col-6"><input type="text" name="option_d" class="form-control form-control-sm" placeholder="Option D"></div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold mb-1">Correct Answer *</label>
+          <input type="text" name="correct_answer" class="form-control form-control-sm" placeholder="A/B/C/D or number" required>
+        </div>
+        <div class="mb-2">
+          <label class="form-label small fw-semibold mb-1">Solution (optional)</label>
+          <textarea name="solution" rows="2" class="form-control form-control-sm"></textarea>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold mb-1">Image (optional)</label>
+          <input type="file" name="image" accept="image/*" class="form-control form-control-sm">
+        </div>
+        <button type="submit" class="btn btn-success btn-sm">Add Question to DPP</button>
+      </form>
     </div>
-    <div class="d-flex gap-4 mb-3">
-      <label class="form-check-label">{{ form.is_published }} Published</label>
-      <label class="form-check-label">{{ form.show_solutions }} Show Solutions</label>
-    </div>
-    <button type="submit" class="btn btn-primary btn-sm">Save DPP</button>
-  </form>
+  </div>
+  <script>
+  document.getElementById('dppQType')?.addEventListener('change', function() {
+    document.getElementById('dppOpts').style.display = this.value === 'single' ? 'flex' : 'none';
+  });
+  </script>
+  {% endif %}
 </div>
 {% endblock %}

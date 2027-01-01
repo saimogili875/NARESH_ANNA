@@ -4,7 +4,7 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
   <a href="{% url 'exams_admin_online_exams' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back to Online Exams</a>
-  <div class="d-flex gap-2">
+  <div class="d-flex gap-2 flex-wrap">
     <a href="{% url 'exams_admin_online_exam_preview' exam.pk %}" class="btn btn-outline-dark btn-sm">Preview as Student</a>
     <form method="post" action="{% url 'exams_admin_online_exam_publish' exam.pk %}">
       {% csrf_token %}
@@ -29,28 +29,138 @@
 </div>
 {% endif %}
 
-<form method="post">
-  {% csrf_token %}
-  {% for row in section_rows %}
-  <div class="card p-3 mb-3">
-    <div class="d-flex justify-content-between align-items-center mb-2">
-      <h3 class="h6 fw-bold mb-0">{{ row.section.subject.name }} — {{ row.section.get_question_type_display }}</h3>
+<div class="row g-2 mb-3">
+  <div class="col-lg-6">
+    <form method="post" action="{% url 'exams_admin_online_exam_upload' exam.pk %}" enctype="multipart/form-data" class="card p-2 h-100">
+      {% csrf_token %}
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="small fw-semibold"><i class="bi bi-file-earmark-excel"></i> Direct Excel Upload:</span>
+        <input type="file" name="file" accept=".xlsx" class="form-control form-control-sm" style="max-width:230px;" required>
+        <button type="submit" class="btn btn-sm btn-outline-primary">Upload &amp; Attach</button>
+        <a href="{% url 'exams_admin_question_template' %}" class="btn btn-sm btn-link p-0">Template</a>
+      </div>
+    </form>
+  </div>
+  <div class="col-lg-6">
+    <form method="post" action="{% url 'exams_admin_online_exam_import_dpp' exam.pk %}" class="card p-2 h-100">
+      {% csrf_token %}
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <span class="small fw-semibold"><i class="bi bi-journal-check"></i> Import from DPP:</span>
+        <select name="dpp_id" class="form-select form-select-sm" style="max-width:240px;" required>
+          <option value="">-- Select DPP --</option>
+          {% for d in dpps %}
+            <option value="{{ d.pk }}">{{ d.title }} ({{ d.chapter.subject.name }})</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-sm btn-outline-success">Import Matching</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% for row in section_rows %}
+<div class="card p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+    <h3 class="h6 fw-bold mb-0">{{ row.section.subject.name }} — {{ row.section.get_question_type_display }}</h3>
+    <div class="d-flex align-items-center gap-2">
+      <button type="button" class="btn btn-sm btn-outline-success toggle-quick-add" data-target="qa_{{ row.section.pk }}">
+        <i class="bi bi-plus-circle"></i> Type New Question
+      </button>
       <span class="badge {% if row.selected_count == row.section.question_count %}bg-success{% else %}bg-warning text-dark{% endif %}">
         Selected: {{ row.selected_count }} / {{ row.section.question_count }}
       </span>
     </div>
-    <div style="max-height:240px; overflow-y:auto;">
-      {% for q in row.pool %}
-      <label class="d-flex align-items-start gap-2 p-1 border-bottom">
-        <input type="checkbox" name="question_ids" value="{{ q.pk }}" {% if q.pk in assigned_ids %}checked{% endif %}>
-        <span class="small"><strong>[{{ q.chapter.name }}]</strong> {{ q.text|truncatechars:110 }}</span>
-      </label>
-      {% empty %}
-      <p class="text-muted small mb-0">No ready questions found for this subject and type.</p>
-      {% endfor %}
-    </div>
   </div>
-  {% endfor %}
+
+  <form method="post" action="{% url 'exams_admin_online_exam_quick_add' exam.pk %}" enctype="multipart/form-data"
+        id="qa_{{ row.section.pk }}" class="border rounded p-2 mb-3 bg-light d-none">
+    {% csrf_token %}
+    <input type="hidden" name="subject_id" value="{{ row.section.subject_id }}">
+    <input type="hidden" name="question_type" value="{{ row.section.question_type }}">
+    <div class="row g-2 mb-2">
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold mb-1">Chapter Name *</label>
+        <input type="text" name="chapter_name" class="form-control form-control-sm" placeholder="e.g. Electrostatics" required>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold mb-1">Year</label>
+        <select name="class_year" class="form-select form-select-sm">
+          <option value="1">1st Year</option>
+          <option value="2">2nd Year</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Difficulty</label>
+        <select name="difficulty" class="form-select form-select-sm">
+          <option value="easy">Easy</option>
+          <option value="medium" selected>Medium</option>
+          <option value="hard">Hard</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Ideal Sec</label>
+        <input type="number" name="ideal_seconds" class="form-control form-control-sm" value="120" min="10">
+      </div>
+    </div>
+    <div class="mb-2">
+      <label class="form-label small fw-semibold mb-1">Question Text * (supports LaTeX $...$)</label>
+      <textarea name="text" rows="2" class="form-control form-control-sm" required></textarea>
+    </div>
+    {% if row.section.question_type == 'single' %}
+    <div class="row g-2 mb-2">
+      <div class="col-md-3"><input type="text" name="option_a" class="form-control form-control-sm" placeholder="Option A *" required></div>
+      <div class="col-md-3"><input type="text" name="option_b" class="form-control form-control-sm" placeholder="Option B *" required></div>
+      <div class="col-md-3"><input type="text" name="option_c" class="form-control form-control-sm" placeholder="Option C *" required></div>
+      <div class="col-md-3"><input type="text" name="option_d" class="form-control form-control-sm" placeholder="Option D *" required></div>
+    </div>
+    {% endif %}
+    <div class="row g-2 mb-2 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold mb-1">Correct Answer *</label>
+        {% if row.section.question_type == 'single' %}
+          <select name="correct_answer" class="form-select form-select-sm" required>
+            <option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option>
+          </select>
+        {% else %}
+          <input type="text" name="correct_answer" class="form-control form-control-sm" placeholder="e.g. 42 or 3.14" required>
+        {% endif %}
+      </div>
+      <div class="col-md-5">
+        <label class="form-label small fw-semibold mb-1">Solution (optional)</label>
+        <input type="text" name="solution" class="form-control form-control-sm" placeholder="Brief solution">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold mb-1">Image (optional)</label>
+        <input type="file" name="image" accept="image/*" class="form-control form-control-sm">
+      </div>
+    </div>
+    <button type="submit" class="btn btn-sm btn-success">Save &amp; Add to Exam</button>
+  </form>
+
+  <div style="max-height:240px; overflow-y:auto;">
+    {% for q in row.pool %}
+    <label class="d-flex align-items-start gap-2 p-1 border-bottom">
+      <input type="checkbox" name="question_ids" form="saveSelectionForm" value="{{ q.pk }}" {% if q.pk in assigned_ids %}checked{% endif %}>
+      <span class="small"><strong>[{{ q.chapter.name }}]</strong> {{ q.text|truncatechars:110 }}</span>
+    </label>
+    {% empty %}
+    <p class="text-muted small mb-0">No ready questions found yet — click <strong>Type New Question</strong> above, upload Excel, or import from DPP.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endfor %}
+
+<form method="post" id="saveSelectionForm">
+  {% csrf_token %}
   <button type="submit" class="btn btn-primary btn-sm">Save Selected Questions</button>
 </form>
+
+<script>
+document.querySelectorAll('.toggle-quick-add').forEach(btn => {
+  btn.addEventListener('click', function() {
+    const el = document.getElementById(this.dataset.target);
+    if (el) el.classList.toggle('d-none');
+  });
+});
+</script>
 {% endblock %}

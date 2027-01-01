@@ -20,6 +20,7 @@ urlpatterns = [
     path('dpps/', views.dpp_list, name='exams_admin_dpps'),
     path('dpps/add/', views.dpp_create_edit, name='exams_admin_dpp_add'),
     path('dpps/<int:pk>/edit/', views.dpp_create_edit, name='exams_admin_dpp_edit'),
+    path('dpps/<int:pk>/quick-add/', views.dpp_quick_add_question, name='exams_admin_dpp_quick_add'),
     path('dpps/bulk-action/', views.dpp_bulk_action, name='exams_admin_dpp_bulk_action'),
 
     path('templates/', views.template_list, name='exams_admin_templates'),
@@ -31,6 +32,9 @@ urlpatterns = [
     path('online-exams/add/', views.online_exam_create_edit, name='exams_admin_online_exam_add'),
     path('online-exams/<int:pk>/edit/', views.online_exam_create_edit, name='exams_admin_online_exam_edit'),
     path('online-exams/<int:pk>/questions/', views.online_exam_questions, name='exams_admin_online_exam_questions'),
+    path('online-exams/<int:pk>/questions/quick-add/', views.online_exam_quick_add_question, name='exams_admin_online_exam_quick_add'),
+    path('online-exams/<int:pk>/questions/upload/', views.online_exam_upload_questions, name='exams_admin_online_exam_upload'),
+    path('online-exams/<int:pk>/questions/import-dpp/', views.online_exam_import_dpp, name='exams_admin_online_exam_import_dpp'),
     path('online-exams/<int:pk>/publish/', views.online_exam_publish, name='exams_admin_online_exam_publish'),
     path('online-exams/<int:pk>/preview/', views.online_exam_preview, name='exams_admin_online_exam_preview'),
     path('online-exams/<int:pk>/results/', views.online_exam_results, name='exams_admin_online_exam_results'),
