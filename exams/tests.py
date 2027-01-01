@@ -990,3 +990,16 @@ class Phase7ResultsAndAnalysisTests(TestCase):
         res_up = self.client.post(reverse('exams_admin_online_exam_upload', args=[exam.pk]), {'file': upload})
         self.assertRedirects(res_up, reverse('exams_admin_online_exam_questions', args=[exam.pk]), fetch_redirect_response=False)
         self.assertEqual(exam.exam_questions.count(), 3)
+
+    def test_seed_jee_mock_command_creates_valid_75_question_exam(self):
+        from django.core.management import call_command
+        from .models import OnlineExam
+
+        call_command('seed_jee_mock', title='JEE Main Seeded Verification')
+        exam = OnlineExam.objects.get(title='JEE Main Seeded Verification')
+        self.assertTrue(exam.is_published)
+        self.assertEqual(exam.duration_minutes, 180)
+        self.assertEqual(exam.exam_questions.count(), 75)
+        self.assertEqual(exam.validate_question_counts(), [])
+        for eq in exam.exam_questions.select_related('question'):
+            eq.question.full_clean()
