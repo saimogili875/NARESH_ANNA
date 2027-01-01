@@ -880,3 +880,22 @@ class Phase7ResultsAndAnalysisTests(TestCase):
         self.assertEqual(self.client.get(reverse('exam_instructions', args=[created_exam.pk])).status_code, 200)
         self.client.force_login(self.other_user)
         self.assertEqual(self.client.get(reverse('exam_instructions', args=[created_exam.pk])).status_code, 404)
+
+    def test_template_page_add_subject_api_and_student_403(self):
+        self.client.force_login(self.stu_user)
+        self.assertEqual(
+            self.client.post(reverse('exams_admin_api_subject_add'), {'name': 'Biology'}).status_code,
+            403,
+        )
+
+        self.client.force_login(self.admin_user)
+        res = self.client.post(reverse('exams_admin_api_subject_add'), {'name': 'Biology'})
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertTrue(data['created'])
+        self.assertEqual(data['name'], 'Biology')
+        self.assertTrue(Subject.objects.filter(name='Biology').exists())
+
+        res_get = self.client.get(reverse('exams_admin_template_add'))
+        self.assertContains(res_get, 'Add Section Row')
+        self.assertContains(res_get, 'Create Subject')

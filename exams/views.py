@@ -127,6 +127,21 @@ def api_students_for_section(request):
     return JsonResponse({'students': data})
 
 
+@admin_faculty_required
+@require_POST
+def api_subject_create(request):
+    name = (request.POST.get('name') or '').strip()
+    if not name:
+        return JsonResponse({'error': 'Subject name is required.'}, status=400)
+    if len(name) > 100:
+        return JsonResponse({'error': 'Subject name must be 100 characters or fewer.'}, status=400)
+    existing = Subject.objects.filter(name__iexact=name).first()
+    if existing:
+        return JsonResponse({'id': existing.pk, 'name': existing.name, 'created': False})
+    subj = Subject.objects.create(name=name)
+    return JsonResponse({'id': subj.pk, 'name': subj.name, 'created': True})
+
+
 @admin_required
 @require_POST
 def batch_create_accounts_excel(request, pk):

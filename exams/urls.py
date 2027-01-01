@@ -8,6 +8,7 @@ urlpatterns = [
     path('batches/<int:pk>/create-accounts/', views.batch_create_accounts_excel, name='exams_admin_batch_create_accounts'),
     path('api/sections/', views.api_sections_for_group, name='exams_admin_api_sections'),
     path('api/students/', views.api_students_for_section, name='exams_admin_api_students'),
+    path('api/subjects/add/', views.api_subject_create, name='exams_admin_api_subject_add'),
 
     path('chapters/', views.chapter_list_create, name='exams_admin_chapters'),
     path('questions/', views.question_list, name='exams_admin_questions'),

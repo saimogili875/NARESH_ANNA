@@ -8,15 +8,37 @@
 <div class="card p-3">
   <form method="post">
     {% csrf_token %}
+    {% if form.errors or formset.non_form_errors %}
+      <div class="alert alert-danger small">
+        {{ form.errors }}
+        {{ formset.non_form_errors }}
+      </div>
+    {% endif %}
     <div class="row g-2 mb-3">
       <div class="col-md-6"><label class="form-label small fw-semibold">Template Name</label>{{ form.name }}</div>
       <div class="col-md-3"><label class="form-label small fw-semibold">Duration (minutes)</label>{{ form.duration_minutes }}</div>
       <div class="col-md-12"><label class="form-label small fw-semibold">Description</label>{{ form.description }}</div>
     </div>
-    <h3 class="h6 fw-bold mb-2">Sections</h3>
+
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+      <h3 class="h6 fw-bold mb-0">Sections</h3>
+      <div class="d-flex gap-2 align-items-center flex-wrap">
+        <div class="input-group input-group-sm" style="width:auto;">
+          <input type="text" id="newSubjectName" class="form-control" placeholder="New subject name...">
+          <button type="button" id="createSubjectBtn" class="btn btn-outline-success">
+            <i class="bi bi-plus-circle"></i> Create Subject
+          </button>
+        </div>
+        <button type="button" id="addSectionBtn" class="btn btn-outline-primary btn-sm">
+          <i class="bi bi-plus-lg"></i> Add Section Row
+        </button>
+      </div>
+    </div>
+    <div id="subjectMsg" class="small mb-2"></div>
+
     {{ formset.management_form }}
     <div class="table-responsive mb-3">
-      <table class="table table-sm mb-0">
+      <table class="table table-sm mb-0" id="sectionsTable">
         <thead>
           <tr>
             <th>Subject</th>
@@ -28,16 +50,22 @@
             <th>Delete</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody id="sectionsBody">
           {% for f in formset %}
-          <tr>
-            <td>{{ f.id }}{{ f.subject }}</td>
-            <td>{{ f.question_type }}</td>
-            <td>{{ f.question_count }}</td>
+          <tr class="section-row">
+            <td>{{ f.id }}{{ f.subject }}{% if f.subject.errors %}<div class="text-danger small">{{ f.subject.errors.0 }}</div>{% endif %}</td>
+            <td>{{ f.question_type }}{% if f.question_type.errors %}<div class="text-danger small">{{ f.question_type.errors.0 }}</div>{% endif %}</td>
+            <td>{{ f.question_count }}{% if f.question_count.errors %}<div class="text-danger small">{{ f.question_count.errors.0 }}</div>{% endif %}</td>
             <td>{{ f.marks_correct }}</td>
             <td>{{ f.marks_wrong }}</td>
             <td>{{ f.order }}</td>
-            <td>{% if f.instance.pk %}{{ f.DELETE }}{% endif %}</td>
+            <td>
+              {% if f.instance.pk %}
+                {{ f.DELETE }}
+              {% else %}
+                <button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove row">&times;</button>
+              {% endif %}
+            </td>
           </tr>
           {% endfor %}
         </tbody>
@@ -46,4 +74,96 @@
     <button type="submit" class="btn btn-primary btn-sm">Save Template</button>
   </form>
 </div>
+
+<template id="emptySectionRow">
+  <tr class="section-row">
+    <td>{{ formset.empty_form.id }}{{ formset.empty_form.subject }}</td>
+    <td>{{ formset.empty_form.question_type }}</td>
+    <td>{{ formset.empty_form.question_count }}</td>
+    <td>{{ formset.empty_form.marks_correct }}</td>
+    <td>{{ formset.empty_form.marks_wrong }}</td>
+    <td>{{ formset.empty_form.order }}</td>
+    <td><button type="button" class="btn btn-sm btn-outline-danger remove-row-btn" title="Remove row">&times;</button></td>
+  </tr>
+</template>
+
+<script>
+(function() {
+  const body = document.getElementById('sectionsBody');
+  const totalInput = document.getElementById('id_{{ formset.prefix }}-TOTAL_FORMS');
+  const addBtn = document.getElementById('addSectionBtn');
+  const tpl = document.getElementById('emptySectionRow');
+
+  function bindRemoveButtons() {
+    body.querySelectorAll('.remove-row-btn').forEach(btn => {
+      btn.onclick = function() {
+        const tr = btn.closest('tr');
+        if (!tr) return;
+        tr.remove();
+      };
+    });
+  }
+  bindRemoveButtons();
+
+  if (addBtn && totalInput && tpl) {
+    addBtn.addEventListener('click', function() {
+      const idx = parseInt(totalInput.value, 10);
+      const html = tpl.innerHTML.replace(/__prefix__/g, idx);
+      const wrapper = document.createElement('tbody');
+      wrapper.innerHTML = html.trim();
+      const newRow = wrapper.firstElementChild;
+      body.appendChild(newRow);
+      totalInput.value = idx + 1;
+      bindRemoveButtons();
+    });
+  }
+
+  const createSubjBtn = document.getElementById('createSubjectBtn');
+  const newSubjInput = document.getElementById('newSubjectName');
+  const subjMsg = document.getElementById('subjectMsg');
+  const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]').value;
+
+  if (createSubjBtn && newSubjInput) {
+    createSubjBtn.addEventListener('click', function() {
+      const name = newSubjInput.value.trim();
+      if (!name) return;
+      const fd = new FormData();
+      fd.append('name', name);
+      fetch('{% url "exams_admin_api_subject_add" %}', {
+        method: 'POST',
+        headers: { 'X-CSRFToken': csrfToken },
+        body: fd
+      })
+      .then(r => r.json().then(d => ({ ok: r.ok, data: d })))
+      .then(({ ok, data }) => {
+        if (!ok) {
+          subjMsg.className = 'small mb-2 text-danger';
+          subjMsg.textContent = data.error || 'Could not create subject.';
+          return;
+        }
+        const selects = Array.from(document.querySelectorAll('select[name$="-subject"]'));
+        const tplSelect = tpl.content.querySelector('select[name$="-subject"]');
+        if (tplSelect) selects.push(tplSelect);
+
+        selects.forEach(sel => {
+          const exists = Array.from(sel.options).some(o => String(o.value) === String(data.id));
+          if (!exists) {
+            const opt = document.createElement('option');
+            opt.value = data.id;
+            opt.textContent = data.name;
+            sel.appendChild(opt);
+          }
+        });
+        newSubjInput.value = '';
+        subjMsg.className = 'small mb-2 text-success';
+        subjMsg.textContent = data.created ? ('Added subject "' + data.name + '" to dropdowns.') : ('Subject "' + data.name + '" is already in dropdowns.');
+      })
+      .catch(() => {
+        subjMsg.className = 'small mb-2 text-danger';
+        subjMsg.textContent = 'Error creating subject.';
+      });
+    });
+  }
+})();
+</script>
 {% endblock %}
