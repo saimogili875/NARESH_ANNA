@@ -433,6 +433,8 @@ def compute_batch_report(students, exams, other_students=None, other_exams=None,
             'section': str(st.section or ''),
             'tests_taken': taken,
             'tests_missed': missed,
+            'correct_count': tot_correct,
+            'attempted_count': tot_attempted,
             'total_score': tot_score,
             'total_max': tot_max,
             'score_pct': score_pct,
@@ -549,6 +551,11 @@ def _aggregate_batch_sections(
     avg_pct = round(sum(scores_pct) / len(scores_pct), 2) if scores_pct else 0.0
     highest_pct = max(scores_pct) if scores_pct else 0.0
     lowest_pct = min(scores_pct) if scores_pct else 0.0
+
+    scores_marks = [float(r['total_score']) for r in student_rows if r['tests_taken'] > 0]
+    avg_score = round(sum(scores_marks) / len(scores_marks), 2) if scores_marks else 0.0
+    highest_score = round(max(scores_marks), 2) if scores_marks else 0.0
+    lowest_score = round(min(scores_marks), 2) if scores_marks else 0.0
 
     appeared_pairs = len(submitted_analytics)
     absent_pairs = sum(
@@ -674,6 +681,9 @@ def _aggregate_batch_sections(
             'subject': qe['subject'],
             'chapter': qe['chapter'],
             'total': qe['total'],
+            'correct_count': qe['correct'],
+            'wrong_count': qe['wrong'],
+            'skipped_count': qe['skipped'],
             'pct_correct': round((qe['correct'] / t) * 100, 1),
             'pct_wrong': round((qe['wrong'] / t) * 100, 1),
             'pct_skipped': round((qe['skipped'] / t) * 100, 1),
@@ -695,6 +705,9 @@ def _aggregate_batch_sections(
         'avg_pct': avg_pct,
         'highest_pct': highest_pct,
         'lowest_pct': lowest_pct,
+        'avg_score': avg_score,
+        'highest_score': highest_score,
+        'lowest_score': lowest_score,
         'rank_list': rank_list,
         'subjects_list': subjects_list,
         'diff_totals': list(diff_agg.values()),

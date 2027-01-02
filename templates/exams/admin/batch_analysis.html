@@ -167,8 +167,8 @@
             <th><a href="?{{ base_query }}&sort=name&dir={% if sort_key == 'name' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">Name</a></th>
             <th><a href="?{{ base_query }}&sort=tests_taken&dir={% if sort_key == 'tests_taken' and sort_dir == 'desc' %}asc{% else %}desc{% endif %}">Taken</a></th>
             <th><a href="?{{ base_query }}&sort=tests_missed&dir={% if sort_key == 'tests_missed' and sort_dir == 'desc' %}asc{% else %}desc{% endif %}">Missed</a></th>
-            <th><a href="?{{ base_query }}&sort=score_pct&dir={% if sort_key == 'score_pct' and sort_dir == 'desc' %}asc{% else %}desc{% endif %}">Score %</a></th>
-            <th><a href="?{{ base_query }}&sort=accuracy&dir={% if sort_key == 'accuracy' and sort_dir == 'desc' %}asc{% else %}desc{% endif %}">Accuracy</a></th>
+            <th><a href="?{{ base_query }}&sort=accuracy&dir={% if sort_key == 'accuracy' and sort_dir == 'desc' %}asc{% else %}desc{% endif %}">Correct / Att (Q)</a></th>
+            <th><a href="?{{ base_query }}&sort=score_pct&dir={% if sort_key == 'score_pct' and sort_dir == 'desc' %}asc{% else %}desc{% endif %}">Final Marks</a></th>
             <th><a href="?{{ base_query }}&sort=rank&dir={% if sort_key == 'rank' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">Rank</a></th>
           </tr>
         </thead>
@@ -180,8 +180,8 @@
             <td><a href="?{{ base_query }}&student_id={{ r.student.pk }}" class="fw-semibold text-decoration-none">{{ r.name }}</a> <span class="text-muted small">({{ r.section }})</span></td>
             <td>{{ r.tests_taken }}</td>
             <td>{{ r.tests_missed }}</td>
-            <td>{{ r.score_pct }}%</td>
-            <td>{{ r.accuracy }}%</td>
+            <td>{% if r.tests_taken > 0 %}{{ r.correct_count }} / {{ r.attempted_count }}{% else %}&mdash;{% endif %}</td>
+            <td class="fw-semibold">{% if r.tests_taken > 0 %}{{ r.total_score }} / {{ r.total_max }}{% else %}&mdash;{% endif %}</td>
             <td>{{ r.rank|default:"-" }}</td>
           </tr>
           {% empty %}
@@ -397,9 +397,9 @@
     <div class="row g-2 mb-3">
       <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Appeared</div><div class="fw-bold">{{ batch_report.appeared_count }}</div></div></div>
       <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Absent</div><div class="fw-bold">{{ batch_report.absent_count }}</div></div></div>
-      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Average %</div><div class="fw-bold">{{ batch_report.avg_pct }}%</div></div></div>
-      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Highest %</div><div class="fw-bold">{{ batch_report.highest_pct }}%</div></div></div>
-      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Lowest %</div><div class="fw-bold">{{ batch_report.lowest_pct }}%</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Avg Marks</div><div class="fw-bold">{{ batch_report.avg_score }}</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Highest Marks</div><div class="fw-bold">{{ batch_report.highest_score }}</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Lowest Marks</div><div class="fw-bold">{{ batch_report.lowest_score }}</div></div></div>
     </div>
 
     <!-- 2. Performance & 3. Score Potential & 4. Attempt -->
@@ -407,13 +407,13 @@
     <div class="table-responsive mb-3">
       <table class="table table-sm table-bordered">
         <thead>
-          <tr><th>Subject</th><th>Correct</th><th>Wrong</th><th>Not Attempted</th><th>Not Visited</th><th>Actual vs Potential</th><th>Perfect / Wasted / Overtime / Confused</th></tr>
+          <tr><th>Subject</th><th>Correct (Q)</th><th>Wrong (Q)</th><th>Not Attempted (Q)</th><th>Not Visited (Q)</th><th>Marks (Actual vs Potential)</th><th>Perfect / Wasted / Overtime / Confused (Q)</th></tr>
         </thead>
         <tbody>
           {% for s in batch_report.subjects_list %}
           <tr>
             <td>{{ s.name }}</td><td>{{ s.correct }}</td><td>{{ s.wrong }}</td><td>{{ s.not_attempted }}</td><td>{{ s.not_visited }}</td>
-            <td>{{ s.actual_pct }}% vs {{ s.potential_pct }}%</td>
+            <td>{{ s.score }} / {{ s.max_score }} vs {{ s.potential_score }}</td>
             <td>{{ s.perfect }} / {{ s.wasted }} / {{ s.overtime }} / {{ s.confused }}</td>
           </tr>
           {% endfor %}
@@ -461,8 +461,8 @@
       <div class="col-md-6">
         <div class="small fw-semibold mb-1">Most Skipped</div>
         <table class="table table-sm table-bordered">
-          <thead><tr><th>Subject</th><th>Question</th><th>% Skipped</th></tr></thead>
-          <tbody>{% for q in batch_report.most_skipped|slice:":5" %}<tr><td>{{ q.subject }}</td><td class="small">{{ q.text|truncatechars:60 }}</td><td>{{ q.pct_skipped }}%</td></tr>{% endfor %}</tbody>
+          <thead><tr><th>Subject</th><th>Question</th><th>Skipped (Count)</th></tr></thead>
+          <tbody>{% for q in batch_report.most_skipped|slice:":5" %}<tr><td>{{ q.subject }}</td><td class="small">{{ q.text|truncatechars:60 }}</td><td>{{ q.skipped_count }} / {{ q.total }}</td></tr>{% endfor %}</tbody>
         </table>
       </div>
     </div>
@@ -471,12 +471,12 @@
     <h6 class="border-bottom pb-1">8. Question by Question</h6>
     <div class="table-responsive mb-3" style="max-height:260px; overflow-y:auto;">
       <table class="table table-sm table-bordered">
-        <thead><tr><th>Subject</th><th>Chapter</th><th>Question</th><th>% Correct</th><th>% Wrong</th><th>% Skipped</th><th>Most Wrong Opt</th></tr></thead>
+        <thead><tr><th>Subject</th><th>Chapter</th><th>Question</th><th>Correct (Q)</th><th>Wrong (Q)</th><th>Skipped (Q)</th><th>Most Wrong Opt</th></tr></thead>
         <tbody>
           {% for q in batch_report.question_breakdown %}
           <tr>
             <td>{{ q.subject }}</td><td>{{ q.chapter }}</td><td class="small">{{ q.text|truncatechars:60 }}</td>
-            <td>{{ q.pct_correct }}%</td><td>{{ q.pct_wrong }}%</td><td>{{ q.pct_skipped }}%</td><td>{{ q.most_wrong_option }}</td>
+            <td>{{ q.correct_count }} / {{ q.total }}</td><td>{{ q.wrong_count }} / {{ q.total }}</td><td>{{ q.skipped_count }} / {{ q.total }}</td><td>{{ q.most_wrong_option }}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -487,10 +487,10 @@
     <h6 class="border-bottom pb-1">9. Comparative (Batch vs Batch on Shared Exams)</h6>
     {% if batch_comparison %}
       <table class="table table-sm table-bordered mb-0">
-        <thead><tr><th>Batch (Shared Exams: {{ batch_comparison.shared_exam_count }})</th><th>Attempts</th><th>Avg Score %</th><th>Accuracy %</th><th>Avg Time (m)</th></tr></thead>
+        <thead><tr><th>Batch (Shared Exams: {{ batch_comparison.shared_exam_count }})</th><th>Attempts</th><th>Avg Marks</th><th>Accuracy %</th><th>Avg Time (m)</th></tr></thead>
         <tbody>
-          <tr><td>{{ batch.name }}</td><td>{{ batch_comparison.this_batch.attempts }}</td><td>{{ batch_comparison.this_batch.avg_pct }}%</td><td>{{ batch_comparison.this_batch.accuracy }}%</td><td>{{ batch_comparison.this_batch.avg_time_mins }}</td></tr>
-          <tr><td>{{ other_batch.name }}</td><td>{{ batch_comparison.other_batch.attempts }}</td><td>{{ batch_comparison.other_batch.avg_pct }}%</td><td>{{ batch_comparison.other_batch.accuracy }}%</td><td>{{ batch_comparison.other_batch.avg_time_mins }}</td></tr>
+          <tr><td>{{ batch.name }}</td><td>{{ batch_comparison.this_batch.attempts }}</td><td>{{ batch_comparison.this_batch.avg_score }}</td><td>{{ batch_comparison.this_batch.accuracy }}%</td><td>{{ batch_comparison.this_batch.avg_time_mins }}</td></tr>
+          <tr><td>{{ other_batch.name }}</td><td>{{ batch_comparison.other_batch.attempts }}</td><td>{{ batch_comparison.other_batch.avg_score }}</td><td>{{ batch_comparison.other_batch.accuracy }}%</td><td>{{ batch_comparison.other_batch.avg_time_mins }}</td></tr>
         </tbody>
       </table>
     {% else %}
