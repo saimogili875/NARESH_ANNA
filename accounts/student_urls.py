@@ -21,5 +21,6 @@ urlpatterns = [
     path('take/<int:pk>/tab-switch/', exam_student_views.student_exam_tab_switch, name='exam_tab_switch'),
     path('take/<int:pk>/submit/', exam_student_views.student_exam_submit, name='exam_submit'),
     path('results/<int:pk>/', exam_student_views.student_exam_result, name='exam_result'),
+    path('results/<int:pk>/analytics/', exam_student_views.student_exam_analytics, name='exam_result_analytics'),
     path('analysis/', exam_student_views.student_overall_analysis, name='exam_overall_analysis'),
 ]

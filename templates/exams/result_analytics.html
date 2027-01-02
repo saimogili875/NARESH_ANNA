@@ -1,0 +1,619 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Test Analysis - {{ exam.title }}</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f6fa; color: #2d3436; display: flex; min-height: 100vh; }
+
+  .sidebar { width: 260px; background: #1e2235; color: #fff; padding: 24px 0; position: fixed; top: 0; left: 0; height: 100vh; overflow-y: auto; z-index: 10; }
+  .sidebar h2 { font-size: 18px; padding: 0 20px; margin-bottom: 4px; }
+  .sidebar .sub { font-size: 13px; color: #9ca3af; padding: 0 20px; margin-bottom: 20px; }
+  .sidebar nav a { display: flex; align-items: center; gap: 10px; padding: 11px 20px; color: #c4c8d4; text-decoration: none; font-size: 14px; transition: all .15s; cursor: pointer; }
+  .sidebar nav a:hover, .sidebar nav a.active { background: #4f6ef7; color: #fff; border-radius: 8px; margin: 0 10px; padding-left: 10px; }
+  .sidebar nav a .arrow { margin-left: auto; font-size: 12px; }
+
+  .main { margin-left: 260px; flex: 1; padding: 24px 32px; }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+  .header h1 { font-size: 24px; font-weight: 700; }
+  .header .btns { display: flex; gap: 10px; }
+  .btn { padding: 8px 18px; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+  .btn-outline { border: 1px solid #ddd; background: #fff; color: #333; }
+  .btn-primary { border: none; background: #4f6ef7; color: #fff; }
+
+  .section { display: none; }
+  .section.active { display: block; }
+
+  .card { background: #fff; border-radius: 12px; border: 1px solid #e8eaef; padding: 20px; margin-bottom: 20px; }
+  .card h3 { font-size: 16px; font-weight: 600; margin-bottom: 16px; border-bottom: 2px solid #1e2235; padding-bottom: 10px; }
+
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 20px; }
+  .stat-card { background: #fff; border-radius: 12px; border: 1px solid #e8eaef; padding: 18px; }
+  .stat-card .label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #888; margin-bottom: 8px; font-weight: 600; }
+  .stat-card .value { font-size: 32px; font-weight: 700; color: #1e2235; }
+  .stat-card .value span { font-size: 16px; color: #999; font-weight: 400; }
+
+  .overall-score { display: flex; align-items: baseline; gap: 24px; padding: 20px; flex-wrap: wrap; }
+  .overall-score .big { font-size: 72px; font-weight: 800; color: #4f6ef7; }
+  .overall-score .big span { font-size: 24px; color: #999; font-weight: 400; }
+  .score-subject { text-align: center; padding: 0 16px; }
+  .score-subject b { font-size: 20px; color: #4f6ef7; display: block; }
+  .score-subject small { font-size: 12px; color: #999; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th { background: #f8f9fb; text-align: left; padding: 12px 16px; font-size: 13px; color: #666; font-weight: 600; border-bottom: 1px solid #e8eaef; }
+  td { padding: 12px 16px; font-size: 14px; border-bottom: 1px solid #f0f1f5; }
+  .tag-easy { color: #22c55e; font-weight: 600; }
+  .tag-moderate { color: #f59e0b; font-weight: 600; }
+  .tag-tough { color: #ef4444; font-weight: 600; }
+  .tag-perfect { color: #22c55e; font-weight: 600; }
+  .tag-wasted { color: #ef4444; font-weight: 600; }
+  .tag-overtime { color: #f59e0b; font-weight: 600; }
+  .tag-confused { color: #6366f1; font-weight: 600; }
+  .check { color: #22c55e; font-size: 18px; }
+  .cross { color: #ef4444; font-size: 18px; }
+
+  .attempt-types { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .attempt-type { padding: 14px; border-radius: 10px; border: 1px solid #e8eaef; background: #fff; }
+  .attempt-type h4 { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .attempt-type p { font-size: 12px; color: #888; }
+  .at-perfect h4 { color: #22c55e; }
+  .at-wasted h4 { color: #ef4444; }
+  .at-overtime h4 { color: #f59e0b; }
+  .at-confused h4 { color: #6366f1; }
+
+  .legend { display: flex; gap: 20px; margin-bottom: 16px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .legend-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+
+  .bar-chart-container { display: flex; gap: 40px; align-items: flex-end; padding: 20px; flex-wrap: wrap; }
+  .bar-group { display: flex; flex-direction: column; align-items: center; }
+  .bar-group-bars { display: flex; gap: 4px; align-items: flex-end; }
+  .bar { width: 28px; border-radius: 3px 3px 0 0; display: flex; flex-direction: column; align-items: center; }
+  .bar-val { font-size: 11px; font-weight: 600; margin-bottom: 2px; }
+  .bar-fill { width: 100%; border-radius: 3px 3px 0 0; }
+  .bar-group-label { font-size: 12px; color: #888; margin-top: 8px; }
+
+  .score-bar-container { position: relative; height: 36px; background: #f0f1f5; border-radius: 8px; margin: 10px 0; overflow: hidden; }
+  .score-bar-fill { height: 100%; border-radius: 8px; display: flex; align-items: center; justify-content: flex-end; padding-right: 10px; color: #fff; font-size: 13px; font-weight: 600; }
+
+  .q-grid { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+  .q-item { width: 42px; height: 42px; border-radius: 8px; border: 2px solid #e8eaef; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: #555; position: relative; }
+  .q-item.correct { border-color: #22c55e; color: #22c55e; background: #f0fdf4; }
+  .q-item.wrong { border-color: #ef4444; color: #ef4444; background: #fee2e2; }
+  .q-item.not-answered { border-color: #6366f1; color: #6366f1; }
+  .q-item .q-icon { position: absolute; bottom: -2px; right: -2px; font-size: 10px; }
+
+  .journey-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 12px 0; }
+  .journey-q { width: 36px; height: 36px; border-radius: 6px; border: 2px solid #ddd; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; color: #555; position: relative; }
+  .journey-q.j-correct { border-color: #22c55e; color: #22c55e; }
+  .journey-q.j-wrong { border-color: #ef4444; color: #ef4444; background: #fee2e2; }
+  .journey-q.j-skip { border-color: #ddd; color: #bbb; }
+  .journey-q.j-revisit { border-style: dashed; }
+  .revisit-badge { position: absolute; top: -7px; right: -6px; font-size: 9px; background: #6366f1; color: #fff; border-radius: 50%; width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; }
+  .journey-arrow { color: #f59e0b; font-size: 12px; }
+
+  .time-quality { display: flex; gap: 20px; flex-wrap: wrap; margin: 12px 0; }
+  .tq-item { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+  .tq-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+
+  .learnings-box { border: 2px dashed #ddd; border-radius: 12px; padding: 20px; margin-top: 16px; background: #fff; }
+  .learnings-box h4 { font-size: 14px; margin-bottom: 4px; }
+  .learnings-box p { font-size: 12px; color: #999; margin-bottom: 12px; }
+  .learning-input { width: 100%; padding: 10px 0; border: none; border-bottom: 1px solid #f0f1f5; font-size: 14px; color: #2d3436; outline: none; }
+
+  .highlight-row { background: #f0fdf4; }
+  .highlight-row-bad { background: #fef2f2; }
+
+  @media (max-width: 768px) {
+    .sidebar { width: 100%; position: relative; height: auto; }
+    .main { margin-left: 0; padding: 16px; }
+    .stats-grid { grid-template-columns: 1fr; }
+    .attempt-types { grid-template-columns: repeat(2, 1fr); }
+    .overall-score .big { font-size: 48px; }
+    body { flex-direction: column; }
+  }
+  @media print {
+    .sidebar, .header .btns { display: none !important; }
+    .main { margin-left: 0; }
+    .section { display: block !important; page-break-after: always; }
+  }
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <h2>Test Analysis</h2>
+  <p class="sub">{{ exam.title }}</p>
+  <nav id="personal-nav">
+    <a href="#" class="active" data-section="overview">Overview <span class="arrow">&#8250;</span></a>
+    <a href="#" data-section="performance">Performance Analysis <span class="arrow">&#8250;</span></a>
+    <a href="#" data-section="score-potential">Score Potential <span class="arrow">&#8250;</span></a>
+    <a href="#" data-section="attempt">Attempt Analysis <span class="arrow">&#8250;</span></a>
+    <a href="#" data-section="time">Time Analysis <span class="arrow">&#8250;</span></a>
+    <a href="#" data-section="difficulty">Difficulty Analysis <span class="arrow">&#8250;</span></a>
+    <a href="#" data-section="journey">Question Journey <span class="arrow">&#8250;</span></a>
+    <a href="#" data-section="qbyq">Qs by Qs Analysis <span class="arrow">&#8250;</span></a>
+  </nav>
+  <div style="padding:20px; margin-top:12px; border-top:1px solid rgba(255,255,255,0.1); font-size:13px;">
+    <a href="{% url 'exam_home' %}" style="color:#9ca3af; text-decoration:none;">&larr; Back to Portal Home</a>
+  </div>
+</aside>
+
+<div class="main">
+  {% for sec_id, sec_title in section_headers %}{% endfor %}
+
+  <!-- ===== OVERVIEW ===== -->
+  <div class="section active" id="overview">
+    <div class="header">
+      <h1>Overview</h1>
+      <div class="btns">
+        <button type="button" class="btn btn-outline" onclick="window.print()">&#8681; Download Analysis</button>
+        <a class="btn btn-primary" href="{% url 'exam_result' exam.pk %}">View Solution &#8594;</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3 style="border:none;padding:0;margin:0 0 8px 0;">Overall Score</h3>
+      <div class="overall-score">
+        <div class="big">{{ total_score|floatformat:"-2" }}<span>/{{ max_score|floatformat:"-2" }}</span></div>
+        {% for s in subjects_list %}
+        <div class="score-subject">
+          <b>{{ s.score|floatformat:"-2" }}<span style="font-size:14px;color:#999">/{{ s.max_score|floatformat:"-2" }}</span></b>
+          <small>{{ s.name }} Score</small>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card"><div class="label">Qs Attempted</div><div class="value">{{ attempted }}<span>/{{ total_questions }}</span></div></div>
+      <div class="stat-card"><div class="label">Accuracy</div><div class="value">{{ accuracy }}%</div></div>
+      <div class="stat-card"><div class="label">Time Taken</div><div class="value">{{ total_time_mins }}<span> min</span></div></div>
+      <div class="stat-card"><div class="label">Positive Score</div><div class="value">{{ positive_marks|floatformat:"-2" }}<span>/{{ max_score|floatformat:"-2" }}</span></div></div>
+      <div class="stat-card"><div class="label">Marks Lost</div><div class="value">{{ marks_lost|floatformat:"-2" }}<span>/{{ max_score|floatformat:"-2" }}</span></div></div>
+      <div class="stat-card"><div class="label">Not Attempted</div><div class="value">{{ not_attempted_count }}<span>/{{ total_questions }}</span></div></div>
+    </div>
+
+    <div class="learnings-box">
+      <h4>Note Down Your Learnings</h4>
+      <p>Add up to 3 things you learned in this test (saved in your browser)</p>
+      <input type="text" class="learning-input" data-idx="0" placeholder="+ Click to add your learning #1">
+      <input type="text" class="learning-input" data-idx="1" placeholder="+ Click to add your learning #2">
+      <input type="text" class="learning-input" data-idx="2" placeholder="+ Click to add your learning #3">
+    </div>
+  </div>
+
+  <!-- ===== PERFORMANCE ANALYSIS ===== -->
+  <div class="section" id="performance">
+    <div class="header">
+      <h1>Performance Analysis</h1>
+      <div class="btns">
+        <button type="button" class="btn btn-outline" onclick="window.print()">&#8681; Download Analysis</button>
+        <a class="btn btn-primary" href="{% url 'exam_result' exam.pk %}">View Solution &#8594;</a>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Test Breakdown</h3>
+      <table>
+        <thead><tr><th>Subject</th><th>Total Score</th><th>Attempted Correct</th><th>Attempted Wrong</th><th>Not Attempted</th><th>Not Visited Qs</th></tr></thead>
+        <tbody>
+          {% for s in subjects_list %}
+          <tr>
+            <td>{{ s.name }}</td>
+            <td>{{ s.score|floatformat:"-2" }} / {{ s.max_score|floatformat:"-2" }}</td>
+            <td>{{ s.correct }} / {{ s.total }}</td>
+            <td>{{ s.wrong }} / {{ s.total }}</td>
+            <td>{{ s.not_attempted }} / {{ s.total }}</td>
+            <td>{{ s.not_visited }} / {{ s.total }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot>
+          <tr style="font-weight:700;background:#f0f4ff;">
+            <td>Total</td>
+            <td>{{ total_score|floatformat:"-2" }} / {{ max_score|floatformat:"-2" }}</td>
+            <td>{{ correct_count }} / {{ total_questions }}</td>
+            <td>{{ wrong_count }} / {{ total_questions }}</td>
+            <td>{{ not_attempted_count }} / {{ total_questions }}</td>
+            <td>{{ not_visited_count }} / {{ total_questions }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== SCORE POTENTIAL ===== -->
+  <div class="section" id="score-potential">
+    <div class="header">
+      <h1>Score Potential</h1>
+      <div class="btns">
+        <button type="button" class="btn btn-outline" onclick="window.print()">&#8681; Download Analysis</button>
+        <a class="btn btn-primary" href="{% url 'exam_result' exam.pk %}">View Solution &#8594;</a>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Score Potential</h3>
+      <div class="legend">
+        <div class="legend-item"><span class="legend-dot" style="background:#1e2235"></span> Actual Score</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#c4b5fd"></span> Improved score by error reduction</div>
+      </div>
+
+      {% for s in subjects_list %}
+      <div style="margin-bottom:20px;">
+        <p style="font-size:13px;color:#666;margin-bottom:6px;"><b>{{ s.name }}</b> &mdash; Actual: {{ s.score|floatformat:"-2" }} | Potential: {{ s.potential_score|floatformat:"-2" }}</p>
+        <div class="score-bar-container">
+          <div class="score-bar-fill" style="width:{{ s.potential_pct }}%;background:linear-gradient(90deg,#1e2235 {{ s.actual_pct }}%,#c4b5fd {{ s.actual_pct }}%);">{{ s.score|floatformat:"-2" }}/{{ s.max_score|floatformat:"-2" }}</div>
+        </div>
+      </div>
+      {% endfor %}
+
+      <div>
+        <p style="font-size:14px;font-weight:700;color:#333;margin-bottom:6px;">Overall &mdash; Actual: {{ total_score|floatformat:"-2" }} | Potential: {{ overall_potential|floatformat:"-2" }}</p>
+        <div class="score-bar-container" style="height:44px;">
+          <div class="score-bar-fill" style="width:{{ overall_potential_pct }}%;background:linear-gradient(90deg,#4f6ef7 {{ overall_actual_pct }}%,#c4b5fd {{ overall_actual_pct }}%);font-size:15px;">{{ total_score|floatformat:"-2" }}/{{ max_score|floatformat:"-2" }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== ATTEMPT ANALYSIS ===== -->
+  <div class="section" id="attempt">
+    <div class="header">
+      <h1>Attempt Analysis</h1>
+      <div class="btns">
+        <button type="button" class="btn btn-outline" onclick="window.print()">&#8681; Download Analysis</button>
+        <a class="btn btn-primary" href="{% url 'exam_result' exam.pk %}">View Solution &#8594;</a>
+      </div>
+    </div>
+
+    <div class="attempt-types">
+      <div class="attempt-type at-perfect"><h4>Perfect Attempt</h4><p>Correct attempt solved in ideal time</p></div>
+      <div class="attempt-type at-wasted"><h4>Wasted Attempt</h4><p>Incorrect attempt solved quickly</p></div>
+      <div class="attempt-type at-overtime"><h4>Overtime Attempt</h4><p>Spent more than the allotted time</p></div>
+      <div class="attempt-type at-confused"><h4>Confused Attempt</h4><p>Unattempted &amp; marked/spent overtime</p></div>
+    </div>
+
+    <div class="card">
+      <h3>Summary</h3>
+      <table>
+        <thead><tr><th>Subject</th><th style="color:#22c55e">Perfect</th><th style="color:#ef4444">Wasted</th><th style="color:#f59e0b">Overtime</th><th style="color:#6366f1">Confused</th></tr></thead>
+        <tbody>
+          {% for s in subjects_list %}
+          <tr><td>{{ s.name }}</td><td>{{ s.perfect }}</td><td>{{ s.wasted }}</td><td>{{ s.overtime }}</td><td>{{ s.confused }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr style="font-weight:700;background:#f0f4ff;"><td>Total</td><td>{{ totals_attempt.perfect }}</td><td>{{ totals_attempt.wasted }}</td><td>{{ totals_attempt.overtime }}</td><td>{{ totals_attempt.confused }}</td></tr></tfoot>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>Graphical View of Attempts</h3>
+      <div class="legend">
+        <div class="legend-item"><span class="legend-dot" style="background:#22c55e"></span> Perfect</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#ef4444"></span> Wasted</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#f59e0b"></span> Overtime</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#6366f1"></span> Confused</div>
+      </div>
+      <div class="bar-chart-container" id="attemptBars"></div>
+    </div>
+  </div>
+
+  <!-- ===== TIME ANALYSIS ===== -->
+  <div class="section" id="time">
+    <div class="header">
+      <h1>Time Analysis</h1>
+      <div class="btns">
+        <button type="button" class="btn btn-outline" onclick="window.print()">&#8681; Download Analysis</button>
+        <a class="btn btn-primary" href="{% url 'exam_result' exam.pk %}">View Solution &#8594;</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Time Breakdown</h3>
+      <table>
+        <thead><tr><th>Subject</th><th>Time Spent</th><th>Qs Attempted</th><th>Accuracy</th></tr></thead>
+        <tbody>
+          {% for s in subjects_list %}
+          <tr>
+            <td>{{ s.name }}</td>
+            <td>{{ s.time_mins }} mins</td>
+            <td>{{ s.attempted }}/{{ s.total }} Qs</td>
+            <td style="font-weight:600;">{{ s.accuracy }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr style="font-weight:700;background:#f0f4ff;"><td>Total</td><td>{{ total_time_mins }} mins</td><td>{{ attempted }}/{{ total_questions }} Qs</td><td>{{ accuracy }}%</td></tr></tfoot>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>Quality of Time Spent</h3>
+      <div class="time-quality">
+        <div class="tq-item"><span class="tq-dot" style="background:#22c55e"></span> Time on Correct Qs: {{ time_correct_mins }} mins</div>
+        <div class="tq-item"><span class="tq-dot" style="background:#ef4444"></span> Time on Incorrect Qs: {{ time_wrong_mins }} mins</div>
+        <div class="tq-item"><span class="tq-dot" style="background:#9ca3af"></span> Time on Unattempted Qs: {{ time_unattempted_mins }} mins</div>
+      </div>
+      <p style="margin-top:12px;font-size:14px;">Overall Time: <b>{{ total_time_mins }} mins</b> out of {{ exam.duration_minutes }} mins</p>
+    </div>
+
+    <div class="card">
+      <h3>Time Journey</h3>
+      <table>
+        <thead><tr><th>Time Slot</th><th style="color:#22c55e">Correct Attempts</th><th style="color:#ef4444">Incorrect Attempts</th><th>Overall</th></tr></thead>
+        <tbody>
+          {% for slot in time_slots %}
+          <tr><td>{{ slot.label }}</td><td>{{ slot.correct }} Qs</td><td>{{ slot.wrong }} Qs</td><td>{{ slot.total }} Qs</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== DIFFICULTY ANALYSIS ===== -->
+  <div class="section" id="difficulty">
+    <div class="header">
+      <h1>Difficulty Analysis</h1>
+      <div class="btns">
+        <button type="button" class="btn btn-outline" onclick="window.print()">&#8681; Download Analysis</button>
+        <a class="btn btn-primary" href="{% url 'exam_result' exam.pk %}">View Solution &#8594;</a>
+      </div>
+    </div>
+
+    {% for s in subjects_list %}
+    <div class="card">
+      <h3>Overall Analysis - {{ s.name }}</h3>
+      <table>
+        <thead><tr><th>Difficulty</th><th style="color:#22c55e">Attempted Correct</th><th style="color:#ef4444">Attempted Wrong</th><th>Not Attempted</th></tr></thead>
+        <tbody>
+          <tr><td class="tag-easy">Easy</td><td>{{ s.diff.easy.correct }}/{{ s.diff.easy.total }} Qs</td><td>{{ s.diff.easy.wrong }}/{{ s.diff.easy.total }} Qs</td><td>{{ s.diff.easy.unattempted }}/{{ s.diff.easy.total }} Qs</td></tr>
+          <tr><td class="tag-moderate">Moderate</td><td>{{ s.diff.medium.correct }}/{{ s.diff.medium.total }} Qs</td><td>{{ s.diff.medium.wrong }}/{{ s.diff.medium.total }} Qs</td><td>{{ s.diff.medium.unattempted }}/{{ s.diff.medium.total }} Qs</td></tr>
+          <tr><td class="tag-tough">Tough</td><td>{{ s.diff.hard.correct }}/{{ s.diff.hard.total }} Qs</td><td>{{ s.diff.hard.wrong }}/{{ s.diff.hard.total }} Qs</td><td>{{ s.diff.hard.unattempted }}/{{ s.diff.hard.total }} Qs</td></tr>
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+
+    <div class="card">
+      <h3>Graphical Analysis</h3>
+      <div class="legend">
+        <div class="legend-item"><span class="legend-dot" style="background:#22c55e"></span> Correct</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#ef4444"></span> Incorrect</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#6b7280"></span> Unattempted</div>
+      </div>
+      <div class="bar-chart-container" id="diffBars"></div>
+    </div>
+  </div>
+
+  <!-- ===== QUESTION JOURNEY ===== -->
+  <div class="section" id="journey">
+    <div class="header">
+      <h1>Question Journey</h1>
+      <div class="btns">
+        <button type="button" class="btn btn-outline" onclick="window.print()">&#8681; Download Analysis</button>
+        <a class="btn btn-primary" href="{% url 'exam_result' exam.pk %}">View Solution &#8594;</a>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Qs Journey</h3>
+      <div class="legend">
+        <div class="legend-item"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;border:2px solid #22c55e;"></span> Correct</div>
+        <div class="legend-item"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;border:2px solid #ef4444;background:#fee2e2;"></span> Wrong</div>
+        <div class="legend-item"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;border:2px solid #ddd;"></span> Skipped</div>
+        <div class="legend-item"><span style="display:inline-block;width:14px;height:14px;border-radius:3px;border:2px dashed #888;"></span> Revisited &#8629;</div>
+      </div>
+      <div id="journeyContainer"></div>
+    </div>
+  </div>
+
+  <!-- ===== QS BY QS ANALYSIS ===== -->
+  <div class="section" id="qbyq">
+    <div class="header">
+      <h1>Qs by Qs Analysis</h1>
+      <div class="btns">
+        <button type="button" class="btn btn-outline" onclick="window.print()">&#8681; Download Analysis</button>
+        <a class="btn btn-primary" href="{% url 'exam_result' exam.pk %}">View Solution &#8594;</a>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>All Question Analysis</h3>
+      <div class="legend">
+        <div class="legend-item"><span style="color:#22c55e;">&#10003;</span> Correct</div>
+        <div class="legend-item"><span style="color:#ef4444;">&#10007;</span> Wrong</div>
+        <div class="legend-item"><span style="color:#6366f1;">&#9432;</span> Not Answered</div>
+      </div>
+      <div id="qGridsContainer"></div>
+    </div>
+
+    <div class="card">
+      <h3>Painful Questions</h3>
+      <p style="font-size:13px;color:#888;margin-bottom:12px;">Questions you got wrong or spent more than allotted time on.</p>
+      <table>
+        <thead><tr><th>Qs No</th><th>Subject</th><th>Topic</th><th>Difficulty</th><th>Time Spent</th><th>Issue</th></tr></thead>
+        <tbody>
+          {% for pq in painful_questions %}
+          <tr class="highlight-row-bad">
+            <td>{{ pq.num }}</td>
+            <td>{{ pq.subject }}</td>
+            <td>{{ pq.topic }}</td>
+            <td class="tag-{{ pq.difficulty|lower }}">{{ pq.difficulty }}</td>
+            <td>{{ pq.time_str }}</td>
+            <td class="tag-{{ pq.issue|lower }}">{{ pq.issue }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="6" style="color:#888;">No painful questions — great job!</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>Complete Breakdown</h3>
+      <p style="font-size:13px;color:#888;margin-bottom:12px;">All {{ total_questions }} questions with your performance.</p>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Q#</th><th>Subject</th><th>Chapter</th><th>Topic</th><th>Difficulty</th><th>Time</th><th>Status</th><th>Eval</th><th>Overview</th></tr></thead>
+          <tbody>
+            {% for q in breakdown_rows %}
+            <tr class="{% if q.eval == '✗' %}highlight-row-bad{% elif q.overview == 'Perfect' %}highlight-row{% endif %}">
+              <td>{{ q.num }}</td>
+              <td>{{ q.subject }}</td>
+              <td>{{ q.chapter }}</td>
+              <td>{{ q.topic }}</td>
+              <td class="tag-{{ q.difficulty|lower }}">{{ q.difficulty }}</td>
+              <td>{{ q.time_str }}</td>
+              <td>{{ q.status }}</td>
+              <td>{% if q.eval == '✓' %}<span class="check">&#10003;</span>{% elif q.eval == '✗' %}<span class="cross">&#10007;</span>{% else %}-{% endif %}</td>
+              <td class="tag-{{ q.overview|lower }}">{{ q.overview }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  // Sidebar section switching
+  document.querySelectorAll('.sidebar nav a').forEach(function(link) {
+    link.addEventListener('click', function(e) {
+      e.preventDefault();
+      document.querySelectorAll('.sidebar nav a').forEach(function(l) { l.classList.remove('active'); });
+      link.classList.add('active');
+      document.querySelectorAll('.section').forEach(function(s) { s.classList.remove('active'); });
+      document.getElementById(link.dataset.section).classList.add('active');
+      window.scrollTo(0, 0);
+    });
+  });
+
+  // Learnings persistence in localStorage
+  var lKey = 'nri_learnings_{{ attempt.pk }}';
+  var savedLearnings = {};
+  try { savedLearnings = JSON.parse(localStorage.getItem(lKey) || '{}'); } catch (e) {}
+  document.querySelectorAll('.learning-input').forEach(function(inp) {
+    var idx = inp.dataset.idx;
+    if (savedLearnings[idx]) inp.value = savedLearnings[idx];
+    inp.addEventListener('input', function() {
+      savedLearnings[idx] = inp.value;
+      try { localStorage.setItem(lKey, JSON.stringify(savedLearnings)); } catch (e) {}
+    });
+  });
+
+  // Attempt bars
+  var subjStats = [
+    {% for s in subjects_list %}
+    { name: '{{ s.name|escapejs }}', perfect: {{ s.perfect }}, wasted: {{ s.wasted }}, overtime: {{ s.overtime }}, confused: {{ s.confused }} },
+    {% endfor %}
+  ];
+  var maxBar = {{ max_bar_val }};
+  var attemptBars = document.getElementById('attemptBars');
+  subjStats.forEach(function(s) {
+    var items = [
+      { v: s.perfect, c: '#22c55e' },
+      { v: s.wasted, c: '#ef4444' },
+      { v: s.overtime, c: '#f59e0b' },
+      { v: s.confused, c: '#6366f1' }
+    ];
+    var barsHtml = items.map(function(it) {
+      var h = Math.max(4, Math.round((it.v / maxBar) * 150));
+      return '<div class="bar"><span class="bar-val">' + it.v + '</span><div class="bar-fill" style="height:' + h + 'px;background:' + it.c + ';"></div></div>';
+    }).join('');
+    attemptBars.innerHTML += '<div class="bar-group"><div class="bar-group-bars" style="height:180px;align-items:flex-end;">' + barsHtml + '</div><span class="bar-group-label">' + s.name + '</span></div>';
+  });
+
+  // Difficulty bars
+  var diffTotals = [
+    {% for d in diff_totals %}
+    { label: '{{ d.label|escapejs }}', correct: {{ d.correct }}, wrong: {{ d.wrong }}, unattempted: {{ d.unattempted }} },
+    {% endfor %}
+  ];
+  var maxDiff = {{ max_diff_val }};
+  var diffBars = document.getElementById('diffBars');
+  diffTotals.forEach(function(d) {
+    var items = [
+      { v: d.correct, c: '#22c55e' },
+      { v: d.wrong, c: '#ef4444' },
+      { v: d.unattempted, c: '#6b7280' }
+    ];
+    var barsHtml = items.map(function(it) {
+      var h = Math.max(4, Math.round((it.v / maxDiff) * 150));
+      return '<div class="bar"><span class="bar-val">' + it.v + '</span><div class="bar-fill" style="height:' + h + 'px;background:' + it.c + ';"></div></div>';
+    }).join('');
+    diffBars.innerHTML += '<div class="bar-group"><div class="bar-group-bars" style="height:180px;align-items:flex-end;">' + barsHtml + '</div><span class="bar-group-label">' + d.label + '</span></div>';
+  });
+
+  // Question Journey
+  var journeyData = {{ journey_json|safe }};
+  var jContainer = document.getElementById('journeyContainer');
+  Object.keys(journeyData).forEach(function(subj) {
+    var seq = journeyData[subj];
+    var p = document.createElement('p');
+    p.style.cssText = 'font-size:14px;font-weight:600;margin:16px 0 4px;color:#4f6ef7;';
+    p.textContent = subj + ' (' + seq.length + ' visits)';
+    jContainer.appendChild(p);
+    var row = document.createElement('div');
+    row.className = 'journey-row';
+    if (!seq.length) {
+      row.innerHTML = '<span style="color:#888;font-size:13px;">No visit events recorded.</span>';
+    } else {
+      seq.forEach(function(item, i) {
+        var cls = item.status === 'C' ? 'j-correct' : item.status === 'W' ? 'j-wrong' : 'j-skip';
+        var q = document.createElement('div');
+        q.className = 'journey-q ' + cls + (item.revisit ? ' j-revisit' : '');
+        q.textContent = item.num;
+        if (item.revisit) {
+          var badge = document.createElement('span');
+          badge.className = 'revisit-badge';
+          badge.textContent = '↩';
+          q.appendChild(badge);
+        }
+        row.appendChild(q);
+        if (i < seq.length - 1) {
+          var arrow = document.createElement('span');
+          arrow.className = 'journey-arrow';
+          arrow.innerHTML = '&#9654;&#9654;';
+          row.appendChild(arrow);
+        }
+      });
+    }
+    jContainer.appendChild(row);
+  });
+
+  // Qs by Qs grids
+  var qGrids = {{ q_grids_json|safe }};
+  var gContainer = document.getElementById('qGridsContainer');
+  function appendGrid(title, items) {
+    if (!items || !items.length) return;
+    var p = document.createElement('p');
+    p.style.cssText = 'font-size:13px;font-weight:600;margin:12px 0 8px;';
+    p.textContent = title;
+    gContainer.appendChild(p);
+    var grid = document.createElement('div');
+    grid.className = 'q-grid';
+    items.forEach(function(it) {
+      var q = document.createElement('div');
+      q.className = 'q-item ' + (it.status === 'C' ? 'correct' : it.status === 'W' ? 'wrong' : 'not-answered');
+      var icon = it.status === 'C'
+        ? '<span class="q-icon" style="color:#22c55e;">&#10003;</span>'
+        : it.status === 'W'
+        ? '<span class="q-icon" style="color:#ef4444;">&#10007;</span>'
+        : '<span class="q-icon" style="color:#6366f1;">&#9432;</span>';
+      q.innerHTML = it.num + icon;
+      grid.appendChild(q);
+    });
+    gContainer.appendChild(grid);
+  }
+  Object.keys(qGrids).forEach(function(subj) {
+    appendGrid(subj + ' - Single Correct', qGrids[subj].single);
+    appendGrid(subj + ' - Numerical', qGrids[subj].numerical);
+  });
+})();
+</script>
+</body>
+</html>

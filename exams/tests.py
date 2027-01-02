@@ -822,6 +822,16 @@ class Phase7ResultsAndAnalysisTests(TestCase):
         self.assertEqual(res_detail.context['quality_counts']['perfect'], 1)
         self.assertEqual(res_detail.context['quality_counts']['wasted'], 1)
 
+        # New visual analytics route renders real data only (and no other-student comparison)
+        res_analytics = self.client.get(reverse('exam_result_analytics', args=[self.exam.pk]))
+        self.assertEqual(res_analytics.status_code, 200)
+        self.assertContains(res_analytics, 'Grand Test P7')
+        self.assertContains(res_analytics, 'Score Potential')
+        self.assertContains(res_analytics, 'Current Electricity')
+        self.assertContains(res_analytics, 'Calculus')
+        self.assertNotContains(res_analytics, 'OtherStudent')
+        self.assertNotContains(res_analytics, 'Top 10%ile')
+
         # Overall analysis shows student's own trend & weak chapters, no other student
         res_overall = self.client.get(reverse('exam_overall_analysis'))
         self.assertEqual(res_overall.status_code, 200)

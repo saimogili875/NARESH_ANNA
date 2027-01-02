@@ -38,6 +38,7 @@
       <div style="font-size:12px; color:#F5E6C8;">{{ student.name }} ({{ student.admission_number }})</div>
     </div>
     <div style="display:flex; gap:14px;">
+      <a href="{% url 'exam_result_analytics' exam.pk %}">Full Visual Analytics</a>
       <a href="{% url 'exam_overall_analysis' %}">Overall Trend</a>
       <a href="{% url 'exam_home' %}">Portal Home</a>
     </div>

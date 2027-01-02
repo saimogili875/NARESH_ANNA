@@ -772,3 +772,296 @@ def student_overall_analysis(request):
         'trend': trend,
         'weak_chapters': weak_chapters,
     })
+
+
+@login_required(login_url='/exam/login/')
+def student_exam_analytics(request, pk):
+    """Full visual test-analysis dashboard populated strictly with real attempt data."""
+    student, err = _require_student(request)
+    if err:
+        return err
+    exam = get_object_or_404(get_exams_for_student(student), pk=pk)
+    if not exam.result_released:
+        messages.warning(request, 'Results have not been released for this exam yet.')
+        return redirect('exam_home')
+
+    attempt = get_object_or_404(
+        ExamAttempt,
+        online_exam=exam,
+        student=student,
+        status=ExamAttempt.STATUS_SUBMITTED,
+    )
+
+    from decimal import Decimal
+    rules = {
+        (sec.subject_id, sec.question_type): sec
+        for sec in exam.template.sections.select_related('subject').all()
+    }
+    answers_by_qid = {
+        a.question_id: a
+        for a in attempt.answers.select_related('question__chapter__subject').all()
+    }
+    visit_events = list(attempt.visit_events.select_related('question__chapter__subject').all())
+
+    def _fmt_time(sec):
+        sec = int(sec or 0)
+        if sec <= 0:
+            return '-'
+        m, s = divmod(sec, 60)
+        return f"{m}m {s:02d}s" if m else f"{s}s"
+
+    max_score = Decimal('0.00')
+    positive_marks = Decimal('0.00')
+    marks_lost = Decimal('0.00')
+    attempted = 0
+    correct_count = 0
+    wrong_count = 0
+    not_visited_count = 0
+    total_time_sec = 0
+    time_correct_sec = 0
+    time_wrong_sec = 0
+    time_unattempted_sec = 0
+
+    subject_order = []
+    subject_map = {}
+    diff_totals = {
+        'easy': {'label': 'Easy', 'correct': 0, 'wrong': 0, 'unattempted': 0},
+        'medium': {'label': 'Moderate', 'correct': 0, 'wrong': 0, 'unattempted': 0},
+        'hard': {'label': 'Tough', 'correct': 0, 'wrong': 0, 'unattempted': 0},
+    }
+    painful_questions = []
+    breakdown_rows = []
+    q_grids = {}
+    qnum_by_id = {}
+    qstatus_by_id = {}
+
+    for idx, qid in enumerate(attempt.question_order, start=1):
+        ans = answers_by_qid.get(qid)
+        if not ans:
+            continue
+        q = ans.question
+        qnum_by_id[q.pk] = idx
+        subj_name = q.chapter.subject.name
+        if subj_name not in subject_map:
+            subject_order.append(subj_name)
+            subject_map[subj_name] = {
+                'name': subj_name,
+                'score': Decimal('0.00'),
+                'max_score': Decimal('0.00'),
+                'potential_gain': Decimal('0.00'),
+                'total': 0,
+                'correct': 0,
+                'wrong': 0,
+                'not_attempted': 0,
+                'not_visited': 0,
+                'time_sec': 0,
+                'perfect': 0,
+                'wasted': 0,
+                'overtime': 0,
+                'confused': 0,
+                'diff': {
+                    'easy': {'correct': 0, 'wrong': 0, 'unattempted': 0, 'total': 0},
+                    'medium': {'correct': 0, 'wrong': 0, 'unattempted': 0, 'total': 0},
+                    'hard': {'correct': 0, 'wrong': 0, 'unattempted': 0, 'total': 0},
+                },
+            }
+            q_grids[subj_name] = {'single': [], 'numerical': []}
+
+        sm = subject_map[subj_name]
+        sec = rules.get((q.chapter.subject_id, q.question_type))
+        q_max = sec.marks_correct if sec else Decimal('4.00')
+        max_score += q_max
+        sm['max_score'] += q_max
+        sm['total'] += 1
+        sm['score'] += ans.marks_awarded
+        sm['time_sec'] += ans.time_spent_seconds
+        total_time_sec += ans.time_spent_seconds
+
+        d_key = q.difficulty if q.difficulty in ('easy', 'medium', 'hard') else 'medium'
+        sm['diff'][d_key]['total'] += 1
+
+        if ans.state == AttemptAnswer.STATE_NOT_VISITED:
+            not_visited_count += 1
+            sm['not_visited'] += 1
+
+        if ans.is_correct is True:
+            attempted += 1
+            correct_count += 1
+            sm['correct'] += 1
+            positive_marks += ans.marks_awarded
+            time_correct_sec += ans.time_spent_seconds
+            sm['diff'][d_key]['correct'] += 1
+            diff_totals[d_key]['correct'] += 1
+            st_code = 'C'
+            eval_sym = '✓'
+            st_label = 'Answered'
+        elif ans.is_correct is False:
+            attempted += 1
+            wrong_count += 1
+            sm['wrong'] += 1
+            loss = abs(ans.marks_awarded)
+            marks_lost += loss
+            sm['potential_gain'] += q_max + loss
+            time_wrong_sec += ans.time_spent_seconds
+            sm['diff'][d_key]['wrong'] += 1
+            diff_totals[d_key]['wrong'] += 1
+            st_code = 'W'
+            eval_sym = '✗'
+            st_label = 'Answered'
+        else:
+            sm['not_attempted'] += 1
+            time_unattempted_sec += ans.time_spent_seconds
+            sm['diff'][d_key]['unattempted'] += 1
+            diff_totals[d_key]['unattempted'] += 1
+            st_code = 'S'
+            eval_sym = '-'
+            st_label = 'Not Answered'
+
+        qstatus_by_id[q.pk] = st_code
+        q_grids[subj_name][q.question_type].append({'num': idx, 'status': st_code})
+
+        if ans.is_correct is True and ans.time_spent_seconds <= q.ideal_seconds:
+            ov = 'Perfect'
+            sm['perfect'] += 1
+        elif ans.is_correct is True and ans.time_spent_seconds > q.ideal_seconds:
+            ov = 'Overtime'
+            sm['overtime'] += 1
+        elif ans.is_correct is False and ans.time_spent_seconds > q.ideal_seconds:
+            ov = 'Overtime'
+            sm['overtime'] += 1
+        elif ans.is_correct is False:
+            ov = 'Wasted'
+            sm['wasted'] += 1
+        elif ans.time_spent_seconds > q.ideal_seconds or ans.state in (
+            AttemptAnswer.STATE_MARKED, AttemptAnswer.STATE_ANSWERED_MARKED
+        ):
+            ov = 'Confused'
+            sm['confused'] += 1
+        else:
+            ov = '-'
+
+        diff_label = {'easy': 'Easy', 'medium': 'Moderate', 'hard': 'Tough'}[d_key]
+        if ans.is_correct is False or ov in ('Overtime', 'Wasted'):
+            painful_questions.append({
+                'num': idx,
+                'subject': subj_name,
+                'topic': q.topic or q.chapter.name,
+                'difficulty': diff_label,
+                'time_str': _fmt_time(ans.time_spent_seconds),
+                'issue': ov if ov != '-' else 'Wrong',
+            })
+
+        breakdown_rows.append({
+            'num': idx,
+            'subject': subj_name,
+            'chapter': q.chapter.name,
+            'topic': q.topic or '-',
+            'difficulty': diff_label,
+            'time_str': _fmt_time(ans.time_spent_seconds),
+            'status': st_label,
+            'eval': eval_sym,
+            'overview': ov,
+        })
+
+    subjects_list = []
+    for sname in subject_order:
+        sm = subject_map[sname]
+        att_s = sm['correct'] + sm['wrong']
+        sm['attempted'] = att_s
+        sm['accuracy'] = round((sm['correct'] / att_s) * 100, 2) if att_s else 0.0
+        sm['time_mins'] = round(sm['time_sec'] / 60, 1)
+        sm['actual_pct'] = round((float(sm['score']) / float(sm['max_score'])) * 100, 1) if sm['max_score'] else 0.0
+        sm['potential_score'] = sm['score'] + sm['potential_gain']
+        sm['potential_pct'] = min(100.0, round((float(sm['potential_score']) / float(sm['max_score'])) * 100, 1)) if sm['max_score'] else 0.0
+        subjects_list.append(sm)
+
+    total_score = attempt.total_score or Decimal('0.00')
+    overall_potential = total_score + sum((s['potential_gain'] for s in subjects_list), Decimal('0.00'))
+    overall_actual_pct = max(0.0, round((float(total_score) / float(max_score)) * 100, 1)) if max_score else 0.0
+    overall_potential_pct = min(100.0, round((float(overall_potential) / float(max_score)) * 100, 1)) if max_score else 0.0
+    accuracy = round((correct_count / attempted) * 100, 2) if attempted else 0.0
+
+    # Time Journey in 30-min slots based on QuestionVisitEvent timestamps
+    slot_len = 30
+    num_slots = max(1, (exam.duration_minutes + slot_len - 1) // slot_len)
+    time_slots = [
+        {'label': f"{i*slot_len}-{(i+1)*slot_len}M", 'correct': 0, 'wrong': 0, 'total': 0}
+        for i in range(num_slots)
+    ]
+    seen_q_in_slot = set()
+    for ev in visit_events:
+        if ev.question_id in seen_q_in_slot:
+            continue
+        st_code = qstatus_by_id.get(ev.question_id)
+        if st_code not in ('C', 'W'):
+            continue
+        seen_q_in_slot.add(ev.question_id)
+        elapsed_min = max(0, int((ev.entered_at - attempt.started_at).total_seconds() // 60))
+        slot_idx = min(num_slots - 1, elapsed_min // slot_len)
+        if st_code == 'C':
+            time_slots[slot_idx]['correct'] += 1
+        else:
+            time_slots[slot_idx]['wrong'] += 1
+        time_slots[slot_idx]['total'] += 1
+
+    # Question Journey per subject from QuestionVisitEvent
+    journey_by_subject = {sname: [] for sname in subject_order}
+    visited_seen = set()
+    for ev in visit_events:
+        sname = ev.question.chapter.subject.name
+        if sname not in journey_by_subject:
+            continue
+        revisit = ev.question_id in visited_seen
+        visited_seen.add(ev.question_id)
+        journey_by_subject[sname].append({
+            'num': qnum_by_id.get(ev.question_id, '?'),
+            'status': qstatus_by_id.get(ev.question_id, 'S'),
+            'revisit': revisit,
+        })
+
+    totals_attempt = {
+        'perfect': sum(s['perfect'] for s in subjects_list),
+        'wasted': sum(s['wasted'] for s in subjects_list),
+        'overtime': sum(s['overtime'] for s in subjects_list),
+        'confused': sum(s['confused'] for s in subjects_list),
+    }
+    max_bar_val = max(
+        [1] + [s[k] for s in subjects_list for k in ('perfect', 'wasted', 'overtime', 'confused')]
+    )
+    max_diff_val = max(
+        [1] + [d[k] for d in diff_totals.values() for k in ('correct', 'wrong', 'unattempted')]
+    )
+
+    return render(request, 'exams/result_analytics.html', {
+        'exam': exam,
+        'attempt': attempt,
+        'student': student,
+        'total_score': total_score,
+        'max_score': max_score,
+        'overall_potential': overall_potential,
+        'overall_actual_pct': overall_actual_pct,
+        'overall_potential_pct': overall_potential_pct,
+        'attempted': attempted,
+        'total_questions': len(breakdown_rows),
+        'correct_count': correct_count,
+        'wrong_count': wrong_count,
+        'not_attempted_count': len(breakdown_rows) - attempted,
+        'not_visited_count': not_visited_count,
+        'accuracy': accuracy,
+        'positive_marks': positive_marks,
+        'marks_lost': marks_lost,
+        'total_time_mins': round(total_time_sec / 60, 1),
+        'time_correct_mins': round(time_correct_sec / 60, 1),
+        'time_wrong_mins': round(time_wrong_sec / 60, 1),
+        'time_unattempted_mins': round(time_unattempted_sec / 60, 1),
+        'subjects_list': subjects_list,
+        'totals_attempt': totals_attempt,
+        'max_bar_val': max_bar_val,
+        'diff_totals': list(diff_totals.values()),
+        'max_diff_val': max_diff_val,
+        'time_slots': time_slots,
+        'journey_json': json.dumps(journey_by_subject),
+        'q_grids_json': json.dumps(q_grids),
+        'painful_questions': painful_questions,
+        'breakdown_rows': breakdown_rows,
+    })
