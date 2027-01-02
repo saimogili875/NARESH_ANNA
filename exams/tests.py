@@ -1341,6 +1341,239 @@ class ExitExamAndBlockersTests(TestCase):
         self.assertContains(res_rel, 'Solutions (0.00)')
 
 
+class BatchAnalysisTests(TestCase):
+    def setUp(self):
+        from datetime import datetime
+        from decimal import Decimal
+        from zoneinfo import ZoneInfo
+        from django.utils import timezone
+        from faculty.models import Faculty
+        from marks.models import Exam as MarksExam, ExamCategory, ExamType, Mark
+        from .models import (
+            AttemptAnswer,
+            ExamAttempt,
+            ExamTemplate,
+            ExamTemplateSection,
+            OnlineExam,
+            OnlineExamQuestion,
+            QuestionVisitEvent,
+        )
+
+        self.ist = ZoneInfo('Asia/Kolkata')
+        self.ay = AcademicYear.objects.create(
+            name='2026-2027-BA', is_active=True,
+            start_date='2026-06-01', end_date='2027-04-30',
+        )
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
+        self.sec_a = Section.objects.create(group=self.group, year='1', name='BA-A', academic_year=self.ay)
+        self.sec_b = Section.objects.create(group=self.group, year='1', name='BA-B', academic_year=self.ay)
+        self.subj, _ = Subject.objects.get_or_create(name='Mathematics')
+        self.chap = Chapter.objects.create(subject=self.subj, name='Calculus', class_year='1')
+        self.cat_main = ExamCategory.objects.create(name='Weekend Test')
+        self.cat_other = ExamCategory.objects.create(name='Grand Test')
+
+        self.admin_user = User.objects.create_user(username='ba_admin', password='pw', role='admin')
+        self.fac_user = User.objects.create_user(username='ba_fac', password='pw', role='faculty')
+        self.fac = Faculty.objects.create(
+            user=self.fac_user, name='Faculty A', phone='9999999901',
+            date_of_joining='2026-06-01',
+        )
+        self.fac.assigned_sections.add(self.sec_a)
+
+        self.u1 = User.objects.create_user(username='BA001', password='pw', role='student')
+        self.s1 = Student.objects.create(
+            admission_number='BA001', name='Alice', section=self.sec_a,
+            academic_year=self.ay, user=self.u1, is_active=True,
+        )
+        self.s2 = Student.objects.create(
+            admission_number='BA002', name='Bob', section=self.sec_a,
+            academic_year=self.ay, is_active=True,
+        )
+        self.s3 = Student.objects.create(
+            admission_number='BA003', name='Charlie', section=self.sec_b,
+            academic_year=self.ay, is_active=True,
+        )
+
+        self.batch = Batch.objects.create(name='Batch Alpha', academic_year=self.ay)
+        self.batch.students.add(self.s1, self.s2, self.s3)
+
+        self.q1 = Question.objects.create(
+            chapter=self.chap, topic='Limits', difficulty='easy',
+            question_type='single', text='Q1 text',
+            options={'A': '1', 'B': '2', 'C': '3', 'D': '4'},
+            correct_answer='A', ideal_seconds=60, status='ready',
+        )
+        self.q2 = Question.objects.create(
+            chapter=self.chap, topic='Derivatives', difficulty='hard',
+            question_type='single', text='Q2 text',
+            options={'A': '1', 'B': '2', 'C': '3', 'D': '4'},
+            correct_answer='B', ideal_seconds=60, status='ready',
+        )
+
+        self.tpl = ExamTemplate.objects.create(name='BA Template', duration_minutes=60)
+        ExamTemplateSection.objects.create(
+            template=self.tpl, subject=self.subj, question_type='single',
+            question_count=2, marks_correct=Decimal('4.00'), marks_wrong=Decimal('1.00'), order=1,
+        )
+
+        # Exam 1 on 2026-12-01 IST (closed, unreleased to test staff visibility)
+        dt1 = datetime(2026, 12, 1, 10, 0, tzinfo=self.ist)
+        self.ex1 = OnlineExam.objects.create(
+            title='Day 1 Test', exam_type='mock', category=self.cat_main,
+            template=self.tpl, window_start=dt1, window_end=dt1 + timezone.timedelta(hours=2),
+            duration_minutes=60, is_published=True, result_released=False,
+        )
+        self.ex1.batches.add(self.batch)
+        OnlineExamQuestion.objects.create(online_exam=self.ex1, question=self.q1, order=1)
+        OnlineExamQuestion.objects.create(online_exam=self.ex1, question=self.q2, order=2)
+
+        # Exam 2 on 2026-12-02 IST (closed)
+        dt2 = datetime(2026, 12, 2, 10, 0, tzinfo=self.ist)
+        self.ex2 = OnlineExam.objects.create(
+            title='Day 2 Test', exam_type='mock', category=self.cat_other,
+            template=self.tpl, window_start=dt2, window_end=dt2 + timezone.timedelta(hours=2),
+            duration_minutes=60, is_published=True, result_released=True,
+        )
+        self.ex2.batches.add(self.batch)
+        OnlineExamQuestion.objects.create(online_exam=self.ex2, question=self.q1, order=1)
+        OnlineExamQuestion.objects.create(online_exam=self.ex2, question=self.q2, order=2)
+
+        # Alice: took Exam 1 (4 + 4 = 8/8) and Exam 2 (4 - 1 = 3/8) -> cumulative 11/16 = 68.75%
+        a1_1 = ExamAttempt.objects.create(
+            online_exam=self.ex1, student=self.s1, status='submitted',
+            question_order=[self.q1.pk, self.q2.pk],
+            server_end_time=dt1 + timezone.timedelta(hours=1),
+            submitted_at=dt1 + timezone.timedelta(minutes=20),
+            total_score=Decimal('8.00'),
+        )
+        AttemptAnswer.objects.create(attempt=a1_1, question=self.q1, selected_answer='A', is_correct=True, marks_awarded=Decimal('4.00'), time_spent_seconds=50)
+        AttemptAnswer.objects.create(attempt=a1_1, question=self.q2, selected_answer='B', is_correct=True, marks_awarded=Decimal('4.00'), time_spent_seconds=70)
+        QuestionVisitEvent.objects.create(attempt=a1_1, question=self.q1)
+
+        a1_2 = ExamAttempt.objects.create(
+            online_exam=self.ex2, student=self.s1, status='submitted',
+            question_order=[self.q1.pk, self.q2.pk],
+            server_end_time=dt2 + timezone.timedelta(hours=1),
+            submitted_at=dt2 + timezone.timedelta(minutes=25),
+            total_score=Decimal('3.00'),
+        )
+        AttemptAnswer.objects.create(attempt=a1_2, question=self.q1, selected_answer='A', is_correct=True, marks_awarded=Decimal('4.00'), time_spent_seconds=50)
+        AttemptAnswer.objects.create(attempt=a1_2, question=self.q2, selected_answer='C', is_correct=False, marks_awarded=Decimal('-1.00'), time_spent_seconds=100)
+
+        # Bob: took Exam 1 only (3/8 = 37.5%), missed Exam 2 -> cumulative must be 3/8 = 37.5% (NOT 3/16!)
+        a2_1 = ExamAttempt.objects.create(
+            online_exam=self.ex1, student=self.s2, status='submitted',
+            question_order=[self.q1.pk, self.q2.pk],
+            server_end_time=dt1 + timezone.timedelta(hours=1),
+            submitted_at=dt1 + timezone.timedelta(minutes=30),
+            total_score=Decimal('3.00'),
+        )
+        AttemptAnswer.objects.create(attempt=a2_1, question=self.q1, selected_answer='A', is_correct=True, marks_awarded=Decimal('4.00'), time_spent_seconds=80)
+        AttemptAnswer.objects.create(attempt=a2_1, question=self.q2, selected_answer='D', is_correct=False, marks_awarded=Decimal('-1.00'), time_spent_seconds=100)
+
+        # Charlie (section B): took Exam 1 (8/8)
+        a3_1 = ExamAttempt.objects.create(
+            online_exam=self.ex1, student=self.s3, status='submitted',
+            question_order=[self.q1.pk, self.q2.pk],
+            server_end_time=dt1 + timezone.timedelta(hours=1),
+            submitted_at=dt1 + timezone.timedelta(minutes=15),
+            total_score=Decimal('8.00'),
+        )
+        AttemptAnswer.objects.create(attempt=a3_1, question=self.q1, selected_answer='A', is_correct=True, marks_awarded=Decimal('4.00'), time_spent_seconds=45)
+        AttemptAnswer.objects.create(attempt=a3_1, question=self.q2, selected_answer='B', is_correct=True, marks_awarded=Decimal('4.00'), time_spent_seconds=45)
+        self.a1_2 = a1_2
+
+        # Paper test (one linked to ex1 -> excluded, one standalone -> included)
+        et, _ = ExamType.objects.get_or_create(name='Weekend')
+        me_linked = MarksExam.objects.create(
+            exam_type=et, academic_year=self.ay, group=self.group,
+            category=self.cat_main, date=dt1.date(), max_marks=100,
+        )
+        self.ex1.linked_marks_exam = me_linked
+        self.ex1.save(update_fields=['linked_marks_exam'])
+        Mark.objects.create(student=self.s1, exam=me_linked, subject=self.subj, marks_obtained=Decimal('99.00'))
+
+        me_paper = MarksExam.objects.create(
+            exam_type=et, custom_name='Offline Paper 1', academic_year=self.ay, group=self.group,
+            category=self.cat_main, date=dt2.date(), max_marks=100,
+        )
+        Mark.objects.create(student=self.s1, exam=me_paper, subject=self.subj, marks_obtained=Decimal('85.00'))
+
+    def test_cumulative_absent_and_daily_filters(self):
+        self.client.force_login(self.admin_user)
+        url = reverse('exams_admin_batch_analysis', args=[self.batch.pk])
+
+        # Cumulative (admin sees all 3 students + unreleased Day 1 Test)
+        res = self.client.get(url, {'view': 'cumulative'})
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Alice')
+        self.assertContains(res, 'Bob')
+        self.assertContains(res, 'Charlie')
+        # Bob's cumulative % is 37.5% (absent Exam 2 NOT counted as 0)
+        rows_by_adm = {r['admission_number']: r for r in res.context['student_rows']}
+        self.assertEqual(rows_by_adm['BA002']['score_pct'], 37.5)
+        self.assertEqual(rows_by_adm['BA002']['tests_missed'], 1)
+        self.assertEqual(rows_by_adm['BA001']['score_pct'], 68.75)
+
+        # Daily filter for 2026-12-01 IST shows Day 1 Test only
+        res_d1 = self.client.get(url, {'view': 'daily', 'date': '2026-12-01'})
+        self.assertEqual(res_d1.status_code, 200)
+        self.assertEqual(len(res_d1.context['exams_list']), 1)
+        self.assertEqual(res_d1.context['exams_list'][0].title, 'Day 1 Test')
+
+        # Category filter
+        res_cat = self.client.get(url, {'view': 'cumulative', 'category': str(self.cat_other.pk)})
+        self.assertEqual(len(res_cat.context['exams_list']), 1)
+        self.assertEqual(res_cat.context['exams_list'][0].title, 'Day 2 Test')
+
+    def test_faculty_section_scoping_and_exports(self):
+        self.client.force_login(self.fac_user)
+        url = reverse('exams_admin_batch_analysis', args=[self.batch.pk])
+
+        # Faculty sees Alice & Bob (sec_a), NOT Charlie (sec_b), and sees scope banner
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, 200)
+        self.assertContains(res, 'Showing figures for your assigned sections only')
+        self.assertContains(res, 'Alice')
+        self.assertContains(res, 'Bob')
+        self.assertNotContains(res, 'Charlie')
+
+        # Faculty requesting Charlie's student_id or compare_ids gets 403
+        res_403 = self.client.get(url, {'student_id': str(self.s3.pk)})
+        self.assertEqual(res_403.status_code, 403)
+        res_cmp_403 = self.client.get(url, {'compare_ids': [str(self.s1.pk), str(self.s3.pk)]})
+        self.assertEqual(res_cmp_403.status_code, 403)
+
+        # Excel export for faculty contains only Alice & Bob
+        res_xls = self.client.get(url, {'export': 'excel'})
+        self.assertEqual(res_xls.status_code, 200)
+        wb = openpyxl.load_workbook(io.BytesIO(res_xls.content))
+        sheet_text = ' '.join(str(c.value) for row in wb.active.iter_rows() for c in row if c.value is not None)
+        self.assertIn('Alice', sheet_text)
+        self.assertNotIn('Charlie', sheet_text)
+
+        # PDF export for Alice succeeds
+        res_pdf = self.client.get(url, {'student_id': str(self.s1.pk), 'export': 'pdf'})
+        self.assertEqual(res_pdf.status_code, 200)
+        self.assertEqual(res_pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(res_pdf.content.startswith(b'%PDF'))
+
+    def test_paper_tests_excludes_linked_exam_and_student_page_unchanged(self):
+        self.client.force_login(self.admin_user)
+        url = reverse('exams_admin_batch_analysis', args=[self.batch.pk])
+        res_paper = self.client.get(url, {'tab': 'paper'})
+        self.assertEqual(res_paper.status_code, 200)
+        self.assertContains(res_paper, 'Offline Paper 1')
+        self.assertContains(res_paper, '85.0')
+        self.assertNotContains(res_paper, '99.00')
+
+        # Student analytics page still works identically via shared service
+        self.client.force_login(self.u1)
+        res_stu = self.client.get(reverse('exam_result_analytics', args=[self.ex2.pk]))
+        self.assertEqual(res_stu.status_code, 200)
+        self.assertContains(res_stu, 'Day 2 Test')
+
+
 class ExamQuestionUploadAndStorageTests(TestCase):
     def setUp(self):
         from datetime import timedelta

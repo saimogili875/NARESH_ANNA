@@ -182,6 +182,7 @@ class OnlineExamForm(forms.ModelForm):
         fields = [
             'title',
             'exam_type',
+            'category',
             'template',
             'batches',
             'window_start',
@@ -196,6 +197,7 @@ class OnlineExamForm(forms.ModelForm):
         widgets = {
             'title': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. JEE Main Grand Test 1'}),
             'exam_type': forms.Select(attrs={'class': 'form-select'}),
+            'category': forms.Select(attrs={'class': 'form-select'}),
             'template': forms.Select(attrs={'class': 'form-select'}),
             'batches': forms.SelectMultiple(attrs={'class': 'form-select', 'size': 4}),
             'window_start': forms.DateTimeInput(attrs={'class': 'form-control', 'type': 'datetime-local'}),

@@ -4,7 +4,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 from accounts.models import AcademicYear
-from marks.models import Exam as MarksExam, Subject
+from marks.models import Exam as MarksExam, ExamCategory, Subject
 from students.models import Student
 
 
@@ -253,6 +253,13 @@ class OnlineExam(models.Model):
         max_length=20,
         choices=EXAM_TYPE_CHOICES,
         default=TYPE_MOCK,
+    )
+    category = models.ForeignKey(
+        ExamCategory,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='online_exams',
     )
     template = models.ForeignKey(
         ExamTemplate,
