@@ -677,7 +677,7 @@ class Phase6WaitingRoomTests(TestCase):
         u1, _ = self.students[0]
         self.client.force_login(u1)
         self.client.post(reverse('exam_instructions', args=[self.exam.pk]), {'declaration': '1'})
-        with self.assertNumQueries(6):
+        with self.assertNumQueries(10):
             res = self.client.get(reverse('exam_take', args=[self.exam.pk]))
         self.assertEqual(res.status_code, 200)
 
@@ -866,6 +866,7 @@ class Phase7ResultsAndAnalysisTests(TestCase):
         self.client.force_login(self.admin_user)
         res = self.client.post(reverse('exams_admin_online_exam_add'), {
             'title': 'Selected Multi-Section Exam',
+            'exam_type': 'mock',
             'template': self.template.pk,
             'window_start': (self.now - timedelta(minutes=5)).strftime('%Y-%m-%dT%H:%M'),
             'window_end': (self.now + timedelta(minutes=90)).strftime('%Y-%m-%dT%H:%M'),
@@ -1013,3 +1014,319 @@ class Phase7ResultsAndAnalysisTests(TestCase):
         self.assertEqual(exam.validate_question_counts(), [])
         for eq in exam.exam_questions.select_related('question'):
             eq.question.full_clean()
+
+
+class ExitExamAndBlockersTests(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import ExamTemplate, ExamTemplateSection, OnlineExam, OnlineExamQuestion
+
+        self.now = timezone.now()
+        self.ay = AcademicYear.objects.create(
+            name='2026-2027',
+            is_active=True,
+            start_date='2026-06-01',
+            end_date='2027-04-30',
+        )
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
+        self.sec = Section.objects.create(group=self.group, year='1', name='A', academic_year=self.ay)
+
+        self.admin_user = User.objects.create_user(
+            username='admin_exit', password='Password@123', role=User.ROLE_ADMIN
+        )
+        self.stu_user = User.objects.create_user(
+            username='26NRI801', password='Password@123', role=User.ROLE_STUDENT
+        )
+        self.student = Student.objects.create(
+            admission_number='26NRI801', name='Exit Student', mobile='9000000801',
+            section=self.sec, academic_year=self.ay, user=self.stu_user,
+        )
+        self.other_user = User.objects.create_user(
+            username='26NRI802', password='Password@123', role=User.ROLE_STUDENT
+        )
+        self.other_student = Student.objects.create(
+            admission_number='26NRI802', name='Unassigned Student', mobile='9000000802',
+            section=self.sec, academic_year=self.ay, user=self.other_user,
+        )
+
+        self.batch = Batch.objects.create(name='Exit Batch', academic_year=self.ay)
+        self.batch.students.add(self.student)
+
+        self.physics, _ = Subject.objects.get_or_create(name='Physics')
+        self.chapter = Chapter.objects.create(subject=self.physics, name='Optics Exit', class_year='2')
+        self.q1 = Question.objects.create(
+            chapter=self.chapter,
+            question_type=Question.TYPE_SINGLE,
+            text='Exit Q1?',
+            options={'A': '1', 'B': '2', 'C': '3', 'D': '4'},
+            correct_answer='A',
+            solution='Exit Sol 1',
+            status=Question.STATUS_READY,
+        )
+        self.template = ExamTemplate.objects.create(name='Exit Template', duration_minutes=180)
+        ExamTemplateSection.objects.create(
+            template=self.template, subject=self.physics,
+            question_type=Question.TYPE_SINGLE, question_count=1, marks_correct=4, marks_wrong=1, order=1,
+        )
+
+    def test_session_expiry_skipped_for_active_attempt_and_extended(self):
+        from datetime import timedelta
+        from accounts.models import LoginSession
+        from .models import ExamAttempt, OnlineExam, OnlineExamQuestion
+
+        exam = OnlineExam.objects.create(
+            title='3hr Exit Exam',
+            exam_type=OnlineExam.TYPE_EXIT,
+            template=self.template,
+            window_start=self.now - timedelta(minutes=5),
+            window_end=self.now + timedelta(minutes=200),
+            duration_minutes=180,
+            late_entry_minutes=30,
+            is_published=True,
+        )
+        exam.batches.add(self.batch)
+        OnlineExamQuestion.objects.create(online_exam=exam, question=self.q1, order=1)
+
+        self.client.force_login(self.stu_user)
+        # Create an old LoginSession (> 120 min ago)
+        ls = LoginSession.objects.create(
+            user=self.stu_user, ip_address='127.0.0.1', device_info='Test', login_role='student'
+        )
+        LoginSession.objects.filter(pk=ls.pk).update(login_time=self.now - timedelta(minutes=130))
+        sess = self.client.session
+        sess['login_session_id'] = ls.pk
+        sess.save()
+
+        # Without active attempt, SessionExpiryMiddleware logs student out
+        res_expired = self.client.get('/exam/')
+        self.assertRedirects(res_expired, '/login/', fetch_redirect_response=False)
+
+        # Re-login and create an in_progress attempt -> SessionExpiryMiddleware skips expiry on /exam/
+        self.client.force_login(self.stu_user)
+        ls2 = LoginSession.objects.create(
+            user=self.stu_user, ip_address='127.0.0.1', device_info='Test', login_role='student'
+        )
+        LoginSession.objects.filter(pk=ls2.pk).update(login_time=self.now - timedelta(minutes=130))
+        sess = self.client.session
+        sess['login_session_id'] = ls2.pk
+        sess.save()
+
+        attempt = ExamAttempt.objects.create(
+            online_exam=exam,
+            student=self.student,
+            status=ExamAttempt.STATUS_IN_PROGRESS,
+            started_at=self.now - timedelta(minutes=10),
+            server_end_time=self.now + timedelta(minutes=170),
+            question_order=[self.q1.pk],
+        )
+        from .models import AttemptAnswer
+        AttemptAnswer.objects.create(attempt=attempt, question=self.q1)
+
+        res_take = self.client.get(reverse('exam_take', args=[exam.pk]))
+        self.assertEqual(res_take.status_code, 200)
+        # Session extended beyond default 7200s (170*60 + 600 = 10800s)
+        self.assertGreater(self.client.session.get_expiry_age(), 7200)
+
+    def test_storage_agnostic_photo_and_question_image_without_path(self):
+        from datetime import timedelta
+        from unittest.mock import PropertyMock, patch
+        from .models import ExamAttempt, OnlineExam, OnlineExamQuestion
+
+        exam = OnlineExam.objects.create(
+            title='S3 Image Test',
+            template=self.template,
+            window_start=self.now - timedelta(minutes=5),
+            window_end=self.now + timedelta(minutes=60),
+            duration_minutes=60,
+            is_published=True,
+        )
+        exam.batches.add(self.batch)
+        OnlineExamQuestion.objects.create(online_exam=exam, question=self.q1, order=1)
+        ExamAttempt.objects.create(
+            online_exam=exam, student=self.student, status=ExamAttempt.STATUS_IN_PROGRESS,
+            server_end_time=self.now + timedelta(minutes=60), question_order=[self.q1.pk],
+        )
+
+        # Simulate S3 storage where .path raises NotImplementedError and .open('rb') returns bytes
+        self.student.photo.name = 'students/photos/s3_test.jpg'
+        self.student.save(update_fields=['photo'])
+        self.q1.image.name = 'exams/questions/s3_q.png'
+        self.q1.save(update_fields=['image'])
+
+        self.client.force_login(self.stu_user)
+        with patch('django.db.models.fields.files.FieldFile.path', new_callable=PropertyMock) as mock_path, \
+             patch('django.db.models.fields.files.FieldFile.open', side_effect=lambda *a, **kw: io.BytesIO(b'IMGDATA')):
+            mock_path.side_effect = NotImplementedError('S3 has no local path')
+            res_photo = self.client.get(reverse('exam_my_photo'))
+            self.assertEqual(res_photo.status_code, 200)
+            self.assertEqual(b''.join(res_photo.streaming_content), b'IMGDATA')
+
+            res_qimg = self.client.get(reverse('exam_question_image', args=[self.q1.pk]))
+            self.assertEqual(res_qimg.status_code, 200)
+            self.assertEqual(b''.join(res_qimg.streaming_content), b'IMGDATA')
+
+        # Unassigned student gets 403 on question image
+        self.client.force_login(self.other_user)
+        self.assertEqual(self.client.get(reverse('exam_question_image', args=[self.q1.pk])).status_code, 403)
+
+    def test_submit_applies_pending_items_within_30s_and_rejects_after_30s(self):
+        import json
+        from datetime import timedelta
+        from decimal import Decimal
+        from .models import AttemptAnswer, ExamAttempt, OnlineExam, OnlineExamQuestion
+
+        exam = OnlineExam.objects.create(
+            title='Pending Submit Exam',
+            template=self.template,
+            window_start=self.now - timedelta(minutes=65),
+            window_end=self.now + timedelta(minutes=60),
+            duration_minutes=60,
+            is_published=True,
+        )
+        exam.batches.add(self.batch)
+        OnlineExamQuestion.objects.create(online_exam=exam, question=self.q1, order=1)
+
+        # Within 30s grace -> pending_items applied and scored
+        att1 = ExamAttempt.objects.create(
+            online_exam=exam, student=self.student, status=ExamAttempt.STATUS_IN_PROGRESS,
+            started_at=self.now - timedelta(minutes=60),
+            server_end_time=self.now - timedelta(seconds=10),
+            question_order=[self.q1.pk],
+        )
+        AttemptAnswer.objects.create(attempt=att1, question=self.q1)
+
+        self.client.force_login(self.stu_user)
+        res = self.client.post(reverse('exam_submit', args=[exam.pk]), {
+            'auto': '1',
+            'pending_items': json.dumps([{
+                'question_id': self.q1.pk,
+                'selected_answer': 'A',
+                'state': 'answered',
+                'delta_seconds': 15,
+                'action': 'submit',
+            }]),
+        })
+        self.assertRedirects(res, reverse('exam_home'), fetch_redirect_response=False)
+        att1.refresh_from_db()
+        self.assertEqual(att1.status, ExamAttempt.STATUS_SUBMITTED)
+        self.assertEqual(att1.total_score, Decimal('4.00'))
+
+        # Beyond 30s grace -> pending_items ignored (score stays 0.00)
+        self.batch.students.add(self.other_student)
+        att2 = ExamAttempt.objects.create(
+            online_exam=exam, student=self.other_student, status=ExamAttempt.STATUS_IN_PROGRESS,
+            started_at=self.now - timedelta(minutes=65),
+            server_end_time=self.now - timedelta(seconds=45),
+            question_order=[self.q1.pk],
+        )
+        AttemptAnswer.objects.create(attempt=att2, question=self.q1)
+        self.client.force_login(self.other_user)
+        self.client.post(reverse('exam_submit', args=[exam.pk]), {
+            'auto': '1',
+            'pending_items': json.dumps([{
+                'question_id': self.q1.pk,
+                'selected_answer': 'A',
+                'state': 'answered',
+                'delta_seconds': 15,
+                'action': 'submit',
+            }]),
+        })
+        att2.refresh_from_db()
+        self.assertEqual(att2.status, ExamAttempt.STATUS_SUBMITTED)
+        self.assertEqual(att2.total_score, Decimal('0.00'))
+
+    def test_online_exam_results_finalizes_expired_in_progress_attempts(self):
+        from datetime import timedelta
+        from decimal import Decimal
+        from .models import AttemptAnswer, ExamAttempt, OnlineExam, OnlineExamQuestion
+
+        exam = OnlineExam.objects.create(
+            title='Results Finalize Exam',
+            template=self.template,
+            window_start=self.now - timedelta(minutes=90),
+            window_end=self.now + timedelta(minutes=30),
+            duration_minutes=60,
+            is_published=True,
+        )
+        exam.batches.add(self.batch)
+        OnlineExamQuestion.objects.create(online_exam=exam, question=self.q1, order=1)
+        att = ExamAttempt.objects.create(
+            online_exam=exam, student=self.student, status=ExamAttempt.STATUS_IN_PROGRESS,
+            started_at=self.now - timedelta(minutes=70),
+            server_end_time=self.now - timedelta(minutes=10),
+            question_order=[self.q1.pk],
+        )
+        AttemptAnswer.objects.create(attempt=att, question=self.q1, selected_answer='A', state='answered')
+
+        self.client.force_login(self.admin_user)
+        res = self.client.get(f"{reverse('exams_admin_online_exam_results', args=[exam.pk])}?batch_id={self.batch.pk}")
+        self.assertEqual(res.status_code, 200)
+        att.refresh_from_db()
+        self.assertEqual(att.status, ExamAttempt.STATUS_SUBMITTED)
+        self.assertTrue(att.auto_submitted)
+        self.assertEqual(att.total_score, Decimal('4.00'))
+
+    def test_exit_exam_home_card_states_and_instructions(self):
+        from datetime import timedelta
+        from .models import ExamAttempt, OnlineExam, OnlineExamQuestion
+
+        # 1. Upcoming exit exam -> shown in Exit Exam card with countdown, no Start button, not repeated in Online Exams
+        exit_ex = OnlineExam.objects.create(
+            title='Final Exit Test',
+            exam_type=OnlineExam.TYPE_EXIT,
+            template=self.template,
+            window_start=self.now + timedelta(hours=2),
+            window_end=self.now + timedelta(hours=5),
+            duration_minutes=180,
+            late_entry_minutes=15,
+            is_published=True,
+        )
+        exit_ex.batches.add(self.batch)
+        OnlineExamQuestion.objects.create(online_exam=exit_ex, question=self.q1, order=1)
+
+        # Unassigned student does NOT see Exit Exam card
+        self.client.force_login(self.other_user)
+        res_unassigned = self.client.get('/exam/')
+        self.assertNotContains(res_unassigned, 'Final Exit Test')
+
+        # Assigned student sees upcoming state (no start button)
+        self.client.force_login(self.stu_user)
+        res_up = self.client.get('/exam/')
+        self.assertContains(res_up, 'Exit Exam')
+        self.assertContains(res_up, 'Final Exit Test')
+        self.assertContains(res_up, 'Starts in')
+        self.assertNotContains(res_up, reverse('exam_instructions', args=[exit_ex.pk]))
+
+        # 2. Missed state (past late entry)
+        exit_ex.window_start = self.now - timedelta(minutes=30)
+        exit_ex.save(update_fields=['window_start'])
+        res_missed = self.client.get('/exam/')
+        self.assertContains(res_missed, 'Late Entry Closed / Missed')
+
+        # 3. Open state -> Instructions & Start visible, Exit Exam Rules shown on instructions page
+        exit_ex.window_start = self.now - timedelta(minutes=5)
+        exit_ex.save(update_fields=['window_start'])
+        res_open = self.client.get('/exam/')
+        self.assertContains(res_open, 'Instructions &amp; Start')
+        res_inst = self.client.get(reverse('exam_instructions', args=[exit_ex.pk]))
+        self.assertContains(res_inst, 'Exit Exam Rules')
+        self.assertContains(res_inst, 'One Attempt Only')
+
+        # 4. In-progress -> Resume
+        self.client.post(reverse('exam_instructions', args=[exit_ex.pk]), {'declaration': '1'})
+        res_prog = self.client.get('/exam/')
+        self.assertContains(res_prog, 'Resume')
+
+        # 5. Submitted -> Awaiting Result (result_released stays False)
+        self.client.post(reverse('exam_submit', args=[exit_ex.pk]), {'auto': '0'})
+        exit_ex.refresh_from_db()
+        self.assertFalse(exit_ex.result_released)
+        res_sub = self.client.get('/exam/')
+        self.assertContains(res_sub, 'Submitted — Awaiting Result')
+
+        # 6. Released -> score & solutions link
+        exit_ex.result_released = True
+        exit_ex.save(update_fields=['result_released'])
+        res_rel = self.client.get('/exam/')
+        self.assertContains(res_rel, 'Solutions (0.00)')

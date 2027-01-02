@@ -53,6 +53,43 @@
       </div>
     </div>
 
+    {% if exit_exam_rows %}
+    <div class="card" style="margin-top:18px; border:2px solid #D9A441; background:linear-gradient(180deg,#FFFDF8 0%,#FFFFFF 100%);">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:10px; flex-wrap:wrap;">
+        <h2 style="font-size:18px; margin:0; color:#3B0E17;"><i class="bi bi-mortarboard-fill" style="color:#C1440E;"></i> Exit Exam</h2>
+        <span style="background:#3B0E17; color:#D9A441; font-size:11.5px; font-weight:700; padding:4px 10px; border-radius:999px;">SINGLE ATTEMPT</span>
+      </div>
+      {% for row in exit_exam_rows %}
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-top:1px solid #E7DCCB; gap:12px; flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:700; font-size:15.5px; color:#241916;">{{ row.exam.title }}</div>
+            <div style="font-size:13px; color:#6F5E53; margin-top:2px;">
+              {{ row.exam.duration_minutes }} min · Starts: {{ row.exam.window_start|date:"d M Y, H:i" }} · Ends: {{ row.exam.window_end|date:"d M Y, H:i" }}
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            {% if row.state == 'released' %}
+              <a href="{% url 'exam_result_analytics' row.exam.pk %}" style="background:#4F6EF7; color:#fff; padding:8px 14px; border-radius:8px; text-decoration:none; font-size:13px; font-weight:600;">Visual Analytics</a>
+              <a href="{% url 'exam_result' row.exam.pk %}" style="background:#16A34A; color:#fff; padding:8px 14px; border-radius:8px; text-decoration:none; font-size:13px; font-weight:600;">Solutions ({{ row.attempt.total_score }})</a>
+            {% elif row.state == 'submitted' %}
+              <span style="background:#FEF3C7; color:#92400E; border:1px solid #FCD34D; padding:6px 12px; border-radius:6px; font-size:13px; font-weight:600;">Submitted — Awaiting Result</span>
+            {% elif row.state == 'in_progress' %}
+              <a href="{% url 'exam_take' row.exam.pk %}" style="background:#2563EB; color:#fff; padding:8px 14px; border-radius:8px; text-decoration:none; font-size:13px; font-weight:600;">Resume</a>
+            {% elif row.state == 'upcoming' %}
+              <span class="exit-countdown" data-start-iso="{{ row.start_iso }}" style="background:#F1F5F9; color:#334155; padding:6px 12px; border-radius:6px; font-size:13px; font-weight:600;">
+                Starts in calculating...
+              </span>
+            {% elif row.state == 'open' %}
+              <a href="{% url 'exam_instructions' row.exam.pk %}" style="background:#C1440E; color:#fff; padding:8px 14px; border-radius:8px; text-decoration:none; font-size:13px; font-weight:600;">Instructions &amp; Start</a>
+            {% else %}
+              <span style="background:#FEE2E2; color:#991B1B; border:1px solid #FCA5A5; padding:6px 12px; border-radius:6px; font-size:13px; font-weight:600;">Late Entry Closed / Missed</span>
+            {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     <div class="card" style="margin-top:18px;">
       <h2 style="font-size:17px; margin:0 0 12px;">Online Exams</h2>
       {% for row in exam_rows %}
@@ -83,5 +120,41 @@
       {% endfor %}
     </div>
   </main>
+  <script>
+  (function() {
+    const submittedIds = [{% for aid in submitted_attempt_ids %}{{ aid }},{% endfor %}];
+    submittedIds.forEach(id => {
+      try { localStorage.removeItem('cbt_unsent_' + id); } catch (e) {}
+    });
+
+    const cdEls = document.querySelectorAll('.exit-countdown[data-start-iso]');
+    function updateCountdowns() {
+      const now = Date.now();
+      cdEls.forEach(el => {
+        const target = Date.parse(el.dataset.startIso);
+        if (Number.isNaN(target)) return;
+        const diff = Math.max(0, Math.floor((target - now) / 1000));
+        if (diff <= 0) {
+          el.textContent = 'Starting now — refresh page';
+          return;
+        }
+        const d = Math.floor(diff / 86400);
+        const h = Math.floor((diff % 86400) / 3600);
+        const m = Math.floor((diff % 3600) / 60);
+        const s = diff % 60;
+        const parts = [];
+        if (d > 0) parts.push(d + 'd');
+        parts.push(String(h).padStart(2, '0') + 'h');
+        parts.push(String(m).padStart(2, '0') + 'm');
+        parts.push(String(s).padStart(2, '0') + 's');
+        el.textContent = 'Starts in ' + parts.join(' ');
+      });
+    }
+    if (cdEls.length) {
+      updateCountdowns();
+      setInterval(updateCountdowns, 1000);
+    }
+  })();
+  </script>
 </body>
 </html>

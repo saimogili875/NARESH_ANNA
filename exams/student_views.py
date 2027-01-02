@@ -110,10 +110,14 @@ def student_my_photo(request):
     student, err = _require_student(request)
     if err:
         return err
-    if not student.photo or not hasattr(student.photo, 'path') or not os.path.exists(student.photo.path):
+    if not student.photo or not student.photo.name:
         raise Http404('No photo')
-    ctype, _ = mimetypes.guess_type(student.photo.path)
-    return FileResponse(open(student.photo.path, 'rb'), content_type=ctype or 'image/jpeg')
+    try:
+        file_obj = student.photo.open('rb')
+    except (FileNotFoundError, OSError):
+        raise Http404('No photo')
+    ctype, _ = mimetypes.guess_type(student.photo.name)
+    return FileResponse(file_obj, content_type=ctype or 'image/jpeg')
 
 
 @login_required(login_url='/exam/login/')
@@ -122,7 +126,7 @@ def student_question_image(request, pk):
     if err:
         return err
     q = get_object_or_404(Question, pk=pk)
-    if not q.image or not hasattr(q.image, 'path') or not os.path.exists(q.image.path):
+    if not q.image or not q.image.name:
         raise Http404('No image')
     allowed = (
         get_visible_dpps_for_student(student).filter(questions=q).exists()
@@ -130,8 +134,21 @@ def student_question_image(request, pk):
     )
     if not allowed:
         return HttpResponseForbidden('Forbidden')
-    ctype, _ = mimetypes.guess_type(q.image.path)
-    return FileResponse(open(q.image.path, 'rb'), content_type=ctype or 'image/png')
+    try:
+        file_obj = q.image.open('rb')
+    except (FileNotFoundError, OSError):
+        raise Http404('No image')
+    ctype, _ = mimetypes.guess_type(q.image.name)
+    return FileResponse(file_obj, content_type=ctype or 'image/png')
+
+
+def _extend_session_for_attempt(request, attempt):
+    """Extend student session to cover remaining exam time + 600s, never shorter than SESSION_COOKIE_AGE."""
+    if not attempt or attempt.status != ExamAttempt.STATUS_IN_PROGRESS:
+        return
+    remaining = max(0, int((attempt.server_end_time - timezone.now()).total_seconds()))
+    default_age = int(getattr(settings, 'SESSION_COOKIE_AGE', 7200))
+    request.session.set_expiry(max(default_age, remaining + 600))
 
 
 def _finalize_attempt_submission(attempt, auto_submitted=False):
@@ -300,6 +317,7 @@ def student_exam_instructions(request, pk):
                 if start_err:
                     messages.error(request, start_err)
                 else:
+                    _extend_session_for_attempt(request, attempt)
                     return redirect('exam_take', pk=exam.pk)
             else:
                 return redirect('exam_waiting_room', pk=exam.pk)
@@ -330,6 +348,7 @@ def student_exam_waiting_room(request, pk):
         if start_err:
             messages.error(request, start_err)
             return redirect('exam_instructions', pk=exam.pk)
+        _extend_session_for_attempt(request, attempt)
         return redirect('exam_take', pk=exam.pk)
 
     return render(request, 'exams/waiting_room.html', {
@@ -357,6 +376,7 @@ def student_exam_waiting_status(request, pk):
         attempt, start_err = start_or_resume_attempt(exam, student)
         if start_err:
             return JsonResponse({'admitted': False, 'error': start_err}, status=400)
+        _extend_session_for_attempt(request, attempt)
         return JsonResponse({'admitted': True, 'redirect_url': reverse('exam_take', args=[exam.pk])})
 
     return JsonResponse({'admitted': False, 'position': position})
@@ -379,6 +399,8 @@ def student_exam_take(request, pk):
     if attempt.status == ExamAttempt.STATUS_SUBMITTED:
         messages.info(request, 'This exam has been submitted.')
         return redirect('exam_home')
+
+    _extend_session_for_attempt(request, attempt)
 
     answers_by_qid = {
         a.question_id: a
@@ -432,6 +454,47 @@ def student_exam_take(request, pk):
     })
 
 
+def _apply_autosave_items(attempt, items):
+    """Validate and apply autosave answer items to an ExamAttempt."""
+    valid_states = {c[0] for c in AttemptAnswer.STATE_CHOICES}
+    saved_ids = []
+    with transaction.atomic():
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            qid = item.get('question_id')
+            if not qid:
+                continue
+            ans = AttemptAnswer.objects.filter(attempt=attempt, question_id=qid).first()
+            if not ans:
+                continue
+            selected = str(item.get('selected_answer', ans.selected_answer) or '').strip()[:50]
+            state = item.get('state', ans.state)
+            if state not in valid_states:
+                state = ans.state
+            try:
+                delta = int(item.get('delta_seconds', 0) or 0)
+            except (TypeError, ValueError):
+                delta = 0
+            if delta < 0:
+                delta = 0
+            delta = min(delta, 600)
+
+            ans.selected_answer = selected
+            ans.state = state
+            ans.time_spent_seconds = ans.time_spent_seconds + delta
+            ans.save(update_fields=['selected_answer', 'state', 'time_spent_seconds', 'updated_at'])
+
+            QuestionVisitEvent.objects.create(
+                attempt=attempt,
+                question_id=qid,
+                duration_seconds=delta,
+                action=str(item.get('action', 'autosave'))[:30],
+            )
+            saved_ids.append(qid)
+    return saved_ids
+
+
 @login_required(login_url='/exam/login/')
 @require_POST
 def student_exam_autosave(request, pk):
@@ -457,38 +520,7 @@ def student_exam_autosave(request, pk):
     if not isinstance(items, list):
         items = [payload]
 
-    valid_states = {c[0] for c in AttemptAnswer.STATE_CHOICES}
-    saved_ids = []
-    with transaction.atomic():
-        for item in items:
-            qid = item.get('question_id')
-            if not qid:
-                continue
-            ans = AttemptAnswer.objects.filter(attempt=attempt, question_id=qid).first()
-            if not ans:
-                continue
-            selected = str(item.get('selected_answer', ans.selected_answer) or '').strip()[:50]
-            state = item.get('state', ans.state)
-            if state not in valid_states:
-                state = ans.state
-            delta = int(item.get('delta_seconds', 0) or 0)
-            if delta < 0:
-                delta = 0
-            delta = min(delta, 600)
-
-            ans.selected_answer = selected
-            ans.state = state
-            ans.time_spent_seconds = ans.time_spent_seconds + delta
-            ans.save(update_fields=['selected_answer', 'state', 'time_spent_seconds', 'updated_at'])
-
-            QuestionVisitEvent.objects.create(
-                attempt=attempt,
-                question_id=qid,
-                duration_seconds=delta,
-                action=str(item.get('action', 'autosave'))[:30],
-            )
-            saved_ids.append(qid)
-
+    saved_ids = _apply_autosave_items(attempt, items)
     remaining_seconds = max(0, int((attempt.server_end_time - now).total_seconds()))
     return JsonResponse({
         'status': 'ok',
@@ -537,6 +569,17 @@ def student_exam_submit(request, pk):
     exam = get_object_or_404(get_exams_for_student(student), pk=pk)
     attempt = get_object_or_404(ExamAttempt, online_exam=exam, student=student)
     now = timezone.now()
+
+    if attempt.status != ExamAttempt.STATUS_SUBMITTED and now <= attempt.server_end_time + timedelta(seconds=30):
+        pending_raw = request.POST.get('pending_items', '').strip()
+        if pending_raw:
+            try:
+                pending_items = json.loads(pending_raw)
+                if isinstance(pending_items, list):
+                    _apply_autosave_items(attempt, pending_items)
+            except (json.JSONDecodeError, TypeError):
+                pass
+
     is_auto = request.POST.get('auto') == '1' or now >= attempt.server_end_time
     _finalize_attempt_submission(attempt, auto_submitted=is_auto)
     messages.success(request, f'Exam "{exam.title}" submitted successfully.')

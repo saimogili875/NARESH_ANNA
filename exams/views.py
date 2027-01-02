@@ -847,6 +847,15 @@ def online_exam_preview(request, pk):
 @admin_faculty_required
 def online_exam_results(request, pk):
     exam = get_object_or_404(OnlineExam.objects.select_related('template'), pk=pk)
+
+    from .student_views import _finalize_attempt_submission
+    expired_attempts = ExamAttempt.objects.filter(
+        online_exam=exam,
+        status=ExamAttempt.STATUS_IN_PROGRESS,
+        server_end_time__lte=timezone.now(),
+    )
+    for exp_att in expired_attempts:
+        _finalize_attempt_submission(exp_att, auto_submitted=True)
     batches = list(exam.batches.all().order_by('name'))
     selected_batch_id = request.GET.get('batch_id')
     selected_batch = None

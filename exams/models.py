@@ -239,7 +239,21 @@ class ExamTemplateSection(models.Model):
 
 
 class OnlineExam(models.Model):
+    TYPE_PRACTICE = 'practice'
+    TYPE_MOCK = 'mock'
+    TYPE_EXIT = 'exit'
+    EXAM_TYPE_CHOICES = [
+        (TYPE_PRACTICE, 'Practice'),
+        (TYPE_MOCK, 'Mock'),
+        (TYPE_EXIT, 'Exit Exam'),
+    ]
+
     title = models.CharField(max_length=200)
+    exam_type = models.CharField(
+        max_length=20,
+        choices=EXAM_TYPE_CHOICES,
+        default=TYPE_MOCK,
+    )
     template = models.ForeignKey(
         ExamTemplate,
         on_delete=models.PROTECT,
