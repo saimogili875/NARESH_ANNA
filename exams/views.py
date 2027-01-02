@@ -4,6 +4,8 @@ from decimal import Decimal, InvalidOperation
 import openpyxl
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Max
@@ -689,6 +691,7 @@ def online_exam_questions(request, pk):
         'validation_errors': validation_errors,
         'chapters_by_subject': chapters_by_subject,
         'dpps': dpps,
+        'has_attempts': exam.attempts.exists(),
     })
 
 
@@ -715,53 +718,147 @@ def online_exam_quick_add_question(request, pk):
 @admin_faculty_required
 @require_POST
 def online_exam_upload_questions(request, pk):
+    from .upload_helpers import (
+        build_upload_preview,
+        delete_temp_upload_from_storage,
+        load_temp_upload_from_storage,
+        parse_and_validate_zip,
+        save_temp_upload_to_storage,
+    )
+
     exam = get_object_or_404(OnlineExam.objects.select_related('template'), pk=pk)
+    if exam.attempts.exists():
+        messages.error(request, 'Upload blocked: at least one student already has an attempt on this exam.')
+        return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+    action = request.POST.get('action', 'preview')
+    token = request.POST.get('upload_token', '').strip()
+
+    if action == 'cancel':
+        delete_temp_upload_from_storage(exam.pk, token)
+        messages.info(request, 'Upload cancelled and temporary files cleared.')
+        return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+    if action == 'confirm':
+        manifest = load_temp_upload_from_storage(exam.pk, request.user.pk, token)
+        if not manifest:
+            messages.error(request, 'Upload session expired or not found. Please upload the files again.')
+            return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+        rows = manifest.get('rows') or []
+        images_meta = manifest.get('images') or {}
+        try:
+            # Re-verify section limits and duplicates inside transaction
+            with transaction.atomic():
+                sections_by_key = {
+                    (s.subject_id, s.question_type): s
+                    for s in exam.template.sections.all()
+                }
+                existing_counts = {}
+                existing_sigs = set()
+                for eq in exam.exam_questions.select_related('question__chapter'):
+                    q_ex = eq.question
+                    k = (q_ex.chapter.subject_id, q_ex.question_type)
+                    existing_counts[k] = existing_counts.get(k, 0) + 1
+                    img_bytes = b''
+                    if q_ex.image and q_ex.image.name:
+                        try:
+                            with q_ex.image.open('rb') as fh:
+                                img_bytes = fh.read()
+                        except (FileNotFoundError, OSError):
+                            img_bytes = b''
+                    import hashlib
+                    existing_sigs.add((
+                        (q_ex.text or '').strip(),
+                        tuple(sorted((str(ok).strip().upper(), str(ov).strip()) for ok, ov in (q_ex.options or {}).items())),
+                        hashlib.sha256(img_bytes).hexdigest(),
+                    ))
+
+                next_order = (exam.exam_questions.aggregate(m=Max('order')).get('m') or 0) + 1
+                added = 0
+                import hashlib
+                for item in rows:
+                    sec_key = (item['subject_id'], item['question_type'])
+                    sec = sections_by_key.get(sec_key)
+                    if not sec:
+                        raise ValidationError('Row subject/type does not match exam template.')
+                    existing_counts[sec_key] = existing_counts.get(sec_key, 0) + 1
+                    if existing_counts[sec_key] > sec.question_count:
+                        raise ValidationError('Section question count limit exceeded.')
+
+                    img_meta = images_meta.get(str(item['q_index']))
+                    img_bytes = b''
+                    if img_meta and default_storage.exists(img_meta['path']):
+                        with default_storage.open(img_meta['path'], 'rb') as fh:
+                            img_bytes = fh.read()
+
+                    sig = (
+                        (item['text'] or '').strip(),
+                        tuple(sorted((str(ok).strip().upper(), str(ov).strip()) for ok, ov in (item.get('options') or {}).items())),
+                        hashlib.sha256(img_bytes).hexdigest(),
+                    )
+                    if sig in existing_sigs:
+                        raise ValidationError('Duplicate question detected in this exam.')
+                    existing_sigs.add(sig)
+
+                    chapter, _ = Chapter.objects.get_or_create(
+                        subject_id=item['subject_id'],
+                        name=item['chapter_name'],
+                        class_year=item['class_year'],
+                    )
+                    q = Question(
+                        chapter=chapter,
+                        topic=item['topic'],
+                        difficulty=item['difficulty'],
+                        question_type=item['question_type'],
+                        text=item['text'],
+                        options=item['options'],
+                        correct_answer=item['correct_answer'],
+                        solution=item['solution'],
+                        ideal_seconds=item['ideal_seconds'],
+                        status=Question.STATUS_READY,
+                        created_by=request.user,
+                    )
+                    if img_meta and img_bytes:
+                        q.image.save(img_meta['filename'], ContentFile(img_bytes), save=False)
+                    q.save()
+                    OnlineExamQuestion.objects.create(online_exam=exam, question=q, order=next_order)
+                    next_order += 1
+                    added += 1
+        except ValidationError as exc:
+            delete_temp_upload_from_storage(exam.pk, token)
+            messages.error(request, f'Import aborted: {" ".join(exc.messages)}')
+            return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+        delete_temp_upload_from_storage(exam.pk, token)
+        messages.success(request, f'Confirmed and attached {added} question(s) to "{exam.title}".')
+        return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+
+    # Step 1: Preview
     upload = request.FILES.get('file')
     if not upload:
         messages.error(request, 'Please select an .xlsx file to upload.')
         return redirect('exams_admin_online_exam_questions', pk=exam.pk)
 
     valid_rows, preview_rows = _parse_question_excel(upload)
-    if not valid_rows:
-        err_sample = '; '.join(
-            f"Row {r['row_num']}: {', '.join(r['errors'])}"
-            for r in (preview_rows or []) if r.get('errors')
-        )[:300]
-        messages.error(request, f'No valid questions found in Excel. {err_sample}')
-        return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+    zip_upload = request.FILES.get('images_zip')
+    images_by_qnum, zip_errors = parse_and_validate_zip(zip_upload)
 
-    added = 0
-    with transaction.atomic():
-        next_order = (exam.exam_questions.aggregate(m=Max('order')).get('m') or 0) + 1
-        for item in valid_rows:
-            chapter, _ = Chapter.objects.get_or_create(
-                subject_id=item['subject_id'],
-                name=item['chapter_name'],
-                class_year=item['class_year'],
-            )
-            q = Question.objects.create(
-                chapter=chapter,
-                topic=item['topic'],
-                difficulty=item['difficulty'],
-                question_type=item['question_type'],
-                text=item['text'],
-                options=item['options'],
-                correct_answer=item['correct_answer'],
-                solution=item['solution'],
-                ideal_seconds=item['ideal_seconds'],
-                status=Question.STATUS_READY,
-                created_by=request.user,
-            )
-            OnlineExamQuestion.objects.create(online_exam=exam, question=q, order=next_order)
-            next_order += 1
-            added += 1
+    preview = build_upload_preview(exam, valid_rows, preview_rows, images_by_qnum, zip_errors)
+    upload_token = ''
+    if not preview['has_errors']:
+        upload_token = save_temp_upload_to_storage(
+            exam.pk, request.user.pk, preview['data_rows'], images_by_qnum
+        )
 
-    err_count = len([r for r in (preview_rows or []) if r.get('errors')])
-    msg = f'Uploaded and attached {added} question(s) to "{exam.title}".'
-    if err_count:
-        msg += f' ({err_count} row(s) skipped due to validation errors.)'
-    messages.success(request, msg)
-    return redirect('exams_admin_online_exam_questions', pk=exam.pk)
+    return render(request, 'exams/admin/online_exam_upload_preview.html', {
+        'exam': exam,
+        'data_rows': preview['data_rows'],
+        'section_summary': preview['section_summary'],
+        'global_errors': preview['global_errors'],
+        'has_errors': preview['has_errors'],
+        'upload_token': upload_token,
+    })
 
 
 @admin_faculty_required
@@ -847,6 +944,15 @@ def online_exam_preview(request, pk):
 @admin_faculty_required
 def online_exam_results(request, pk):
     exam = get_object_or_404(OnlineExam.objects.select_related('template'), pk=pk)
+
+    from .student_views import _finalize_attempt_submission
+    expired_attempts = ExamAttempt.objects.filter(
+        online_exam=exam,
+        status=ExamAttempt.STATUS_IN_PROGRESS,
+        server_end_time__lte=timezone.now(),
+    )
+    for exp_att in expired_attempts:
+        _finalize_attempt_submission(exp_att, auto_submitted=True)
     batches = list(exam.batches.all().order_by('name'))
     selected_batch_id = request.GET.get('batch_id')
     selected_batch = None

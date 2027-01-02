@@ -315,20 +315,55 @@ def student_exam_home(request):
     if getattr(request.user, 'role', '') != User.ROLE_STUDENT:
         return HttpResponseForbidden('Forbidden')
 
+    from datetime import timedelta
     student = getattr(request.user, 'student_profile', None)
-    from exams.models import ExamAttempt
-    from exams.student_views import get_exams_for_student, get_visible_dpps_for_student
+    from exams.models import ExamAttempt, OnlineExam
+    from exams.student_views import _finalize_attempt_submission, get_exams_for_student, get_visible_dpps_for_student
 
     dpps = get_visible_dpps_for_student(student)
     exams = list(get_exams_for_student(student))
-    attempts_map = {
-        a.online_exam_id: a
-        for a in ExamAttempt.objects.filter(student=student, online_exam__in=exams)
-    } if student else {}
+    now = timezone.now()
 
-    exam_rows = [{'exam': ex, 'attempt': attempts_map.get(ex.pk)} for ex in exams]
+    attempts_map = {}
+    if student:
+        for att in ExamAttempt.objects.filter(student=student, online_exam__in=exams):
+            if att.status == ExamAttempt.STATUS_IN_PROGRESS and now >= att.server_end_time:
+                _finalize_attempt_submission(att, auto_submitted=True)
+            attempts_map[att.online_exam_id] = att
+
+    exit_exam_rows = []
+    exam_rows = []
+    submitted_attempt_ids = []
+
+    for ex in exams:
+        att = attempts_map.get(ex.pk)
+        if att and att.status == ExamAttempt.STATUS_SUBMITTED:
+            submitted_attempt_ids.append(att.pk)
+
+        if ex.exam_type == OnlineExam.TYPE_EXIT:
+            if att and att.status == ExamAttempt.STATUS_SUBMITTED:
+                state = 'released' if ex.result_released else 'submitted'
+            elif att and att.status == ExamAttempt.STATUS_IN_PROGRESS:
+                state = 'in_progress'
+            elif now < ex.window_start:
+                state = 'upcoming'
+            else:
+                late_cutoff = min(ex.window_start + timedelta(minutes=ex.late_entry_minutes), ex.window_end)
+                state = 'open' if now <= late_cutoff else 'missed'
+
+            exit_exam_rows.append({
+                'exam': ex,
+                'attempt': att,
+                'state': state,
+                'start_iso': ex.window_start.isoformat(),
+            })
+        else:
+            exam_rows.append({'exam': ex, 'attempt': att})
+
     return render(request, 'exams/home.html', {
         'student': student,
         'dpps': dpps,
+        'exit_exam_rows': exit_exam_rows,
         'exam_rows': exam_rows,
+        'submitted_attempt_ids': submitted_attempt_ids,
     })

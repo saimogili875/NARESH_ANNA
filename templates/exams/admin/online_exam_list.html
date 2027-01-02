@@ -16,6 +16,7 @@
       <thead>
         <tr>
           <th>Title</th>
+          <th>Type</th>
           <th>Template</th>
           <th>Window</th>
           <th>Duration</th>
@@ -28,6 +29,7 @@
         {% for ex in exams %}
         <tr>
           <td class="fw-semibold">{{ ex.title }}</td>
+          <td><span class="badge {% if ex.exam_type == 'exit' %}bg-danger{% elif ex.exam_type == 'practice' %}bg-info text-dark{% else %}bg-secondary{% endif %}">{{ ex.get_exam_type_display }}</span></td>
           <td class="small">{{ ex.template.name }}</td>
           <td class="small text-muted">{{ ex.window_start|date:"d M H:i" }} &ndash; {{ ex.window_end|date:"d M H:i" }}</td>
           <td class="small">{{ ex.duration_minutes }} min</td>

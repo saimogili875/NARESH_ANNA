@@ -36,7 +36,7 @@
       <div style="font-size:12px; color:#64748B; font-weight:600; margin-bottom:6px;">
         Q{{ q.num }} · {{ q.difficulty }}{% if q.topic %} · {{ q.topic }}{% endif %}
       </div>
-      <div style="font-size:15px; line-height:1.55;">{{ q.text }}</div>
+      <div style="font-size:15px; line-height:1.55; white-space:pre-line;">{{ q.text }}</div>
       {% if q.image_url %}
         <div style="margin-top:10px;"><img src="{{ q.image_url }}" alt="Question diagram" style="max-width:100%; max-height:320px; border-radius:8px;"></div>
       {% endif %}

@@ -86,7 +86,7 @@
         <span id="qTypeBadge"></span>
       </div>
       <div class="q-body">
-        <div id="qText"></div>
+        <div id="qText" style="white-space:pre-line;"></div>
         <div id="qImageWrap" style="margin-top:12px;"></div>
         <div id="qAnswerArea"></div>
       </div>
@@ -121,6 +121,7 @@
       <form method="post" action="{% url 'exam_submit' exam.pk %}" id="finalSubmitForm">
         {% csrf_token %}
         <input type="hidden" name="auto" id="autoFlag" value="0">
+        <input type="hidden" name="pending_items" id="pendingItemsInput" value="">
         <div style="display:flex; gap:10px; justify-content:flex-end;">
           <button type="button" class="btn" id="btnCancelSubmit">Continue Exam</button>
           <button type="submit" class="btn btn-submit">Confirm Submit</button>
@@ -277,7 +278,13 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
       body: JSON.stringify({ items: items })
-    }).then(r => r.json()).then(data => {
+    }).then(r => {
+      const ctype = r.headers.get('content-type') || '';
+      if (r.redirected || !r.ok || !ctype.includes('application/json')) {
+        throw new Error('session_lost');
+      }
+      return r.json();
+    }).then(data => {
       if (data.auto_submitted) {
         localStorage.removeItem(STORAGE_KEY);
         window.location.href = '{% url "exam_home" %}';
@@ -289,8 +296,15 @@
         setUnsentMap(cur);
         document.getElementById('syncStatus').textContent = 'Synced';
       }
-    }).catch(() => {
-      document.getElementById('syncStatus').textContent = 'Offline — queued locally';
+    }).catch(err => {
+      if (err && err.message === 'session_lost') {
+        const el = document.getElementById('syncStatus');
+        el.textContent = 'Session lost, log in again';
+        el.style.color = '#DC2626';
+        el.style.fontWeight = '700';
+      } else {
+        document.getElementById('syncStatus').textContent = 'Offline — queued locally';
+      }
     });
   }
 
@@ -360,12 +374,35 @@
     return h + ':' + m + ':' + s;
   }
 
+  function preparePendingSubmit() {
+    const q = questions[currentIdx];
+    const map = getUnsentMap();
+    if (q) {
+      const delta = Math.max(0, Math.round((Date.now() - enteredAt) / 1000));
+      enteredAt = Date.now();
+      map[q.id] = {
+        question_id: q.id,
+        selected_answer: q.selected_answer || '',
+        state: q.state,
+        delta_seconds: delta,
+        action: 'submit'
+      };
+      setUnsentMap(map);
+    }
+    const items = Object.values(map);
+    document.getElementById('pendingItemsInput').value = items.length ? JSON.stringify(items) : '';
+  }
+
+  document.getElementById('finalSubmitForm').addEventListener('submit', () => {
+    preparePendingSubmit();
+  });
+
   const timerEl = document.getElementById('timerDisplay');
   timerEl.textContent = formatTime(remaining);
   setInterval(() => {
     if (remaining <= 0) {
       document.getElementById('autoFlag').value = '1';
-      localStorage.removeItem(STORAGE_KEY);
+      preparePendingSubmit();
       document.getElementById('finalSubmitForm').submit();
       return;
     }

@@ -1,3 +1,4 @@
+from datetime import timedelta
 from django.http import HttpResponseForbidden
 from django.shortcuts import redirect
 from django.contrib import messages
@@ -34,6 +35,23 @@ class SessionExpiryMiddleware:
         # Don't check on paths that would cause redirect loops
         if any(request.path.startswith(p) for p in _EXPIRY_SKIP_PREFIXES):
             return self.get_response(request)
+
+        # Allow students with an active in_progress attempt (+5 min grace) to finish without session expiry on /exam/
+        if (
+            getattr(request.user, 'role', '') == 'student'
+            and request.path.startswith('/exam/')
+        ):
+            student = getattr(request.user, 'student_profile', None)
+            if student:
+                from exams.models import ExamAttempt
+                grace_cutoff = timezone.now() - timedelta(minutes=5)
+                has_active_attempt = ExamAttempt.objects.filter(
+                    student=student,
+                    status=ExamAttempt.STATUS_IN_PROGRESS,
+                    server_end_time__gte=grace_cutoff,
+                ).exists()
+                if has_active_attempt:
+                    return self.get_response(request)
 
         session_id = request.session.get('login_session_id')
         if not session_id:

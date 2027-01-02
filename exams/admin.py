@@ -116,8 +116,8 @@ class OnlineExamQuestionInline(admin.TabularInline):
 
 @admin.register(OnlineExam)
 class OnlineExamAdmin(admin.ModelAdmin):
-    list_display = ('title', 'template', 'window_start', 'window_end', 'duration_minutes', 'is_published', 'result_released')
-    list_filter = ('is_published', 'result_released', 'template')
+    list_display = ('title', 'exam_type', 'template', 'window_start', 'window_end', 'duration_minutes', 'is_published', 'result_released')
+    list_filter = ('exam_type', 'is_published', 'result_released', 'template')
     filter_horizontal = ('batches',)
     inlines = [OnlineExamQuestionInline]
 

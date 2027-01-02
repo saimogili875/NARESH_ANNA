@@ -10,8 +10,9 @@
     {% csrf_token %}
     {% if form.non_field_errors %}<div class="alert alert-danger small">{{ form.non_field_errors }}</div>{% endif %}
     <div class="row g-2 mb-2">
-      <div class="col-md-7"><label class="form-label small fw-semibold">Exam Title</label>{{ form.title }}</div>
-      <div class="col-md-5"><label class="form-label small fw-semibold">Template</label>{{ form.template }}</div>
+      <div class="col-md-5"><label class="form-label small fw-semibold">Exam Title</label>{{ form.title }}</div>
+      <div class="col-md-3"><label class="form-label small fw-semibold">Exam Type</label>{{ form.exam_type }}</div>
+      <div class="col-md-4"><label class="form-label small fw-semibold">Template</label>{{ form.template }}</div>
     </div>
     <div class="mb-2"><label class="form-label small fw-semibold">Batches</label>{{ form.batches }}</div>
     <input type="hidden" name="direct_students_submitted" value="1">

@@ -29,8 +29,26 @@
   </header>
   <main class="wrap">
     <div class="card">
-      <h1 style="font-size:22px; margin-top:0;">{{ exam.title }}</h1>
+      <h1 style="font-size:22px; margin-top:0;">
+        {{ exam.title }}
+        {% if exam.exam_type == 'exit' %}
+          <span style="background:#3B0E17; color:#D9A441; font-size:12px; font-weight:700; padding:4px 10px; border-radius:999px; vertical-align:middle; margin-left:6px;">EXIT EXAM</span>
+        {% endif %}
+      </h1>
       <p style="color:#475569; font-size:14px;">Duration: <strong>{{ exam.duration_minutes }} minutes</strong> · Late entry limit: <strong>{{ exam.late_entry_minutes }} minutes</strong></p>
+
+      {% if exam.exam_type == 'exit' %}
+      <div style="background:#FFFDF8; border:1.5px solid #D9A441; border-radius:10px; padding:14px 16px; margin:14px 0; font-size:13.5px; color:#241916;">
+        <div style="font-weight:700; color:#3B0E17; margin-bottom:6px;">Exit Exam Rules</div>
+        <ul style="margin:0; padding-left:18px; line-height:1.6;">
+          <li><strong>Duration:</strong> {{ exam.duration_minutes }} minutes (server-controlled timer).</li>
+          <li><strong>Late Entry Limit:</strong> {{ exam.late_entry_minutes }} minutes after window start.</li>
+          <li><strong>One Attempt Only:</strong> You may attempt this exit exam only once.</li>
+          <li><strong>Proctoring:</strong> Tab switches and window-focus changes are recorded.</li>
+          <li><strong>Results:</strong> Scores and solutions remain hidden until released by staff.</li>
+        </ul>
+      </div>
+      {% endif %}
 
       {% if messages %}
         {% for msg in messages %}<div class="alert">{{ msg }}</div>{% endfor %}

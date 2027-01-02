@@ -17,7 +17,7 @@
   {% for q in qs %}
   <div class="card p-3 mb-2">
     <div class="small fw-semibold mb-1">Question {{ forloop.counter }} ({{ q.question_type|title }})</div>
-    <div>{{ q.text }}</div>
+    <div style="white-space:pre-line;">{{ q.text }}</div>
     {% if q.image_url %}
       <div class="mt-2"><img src="{{ q.image_url }}" alt="Diagram" style="max-width:100%; max-height:260px;"></div>
     {% endif %}
