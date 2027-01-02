@@ -612,8 +612,17 @@ def template_create_edit(request, pk=None):
 
 @admin_faculty_required
 def online_exam_list(request):
-    exams = OnlineExam.objects.select_related('template', 'linked_marks_exam').prefetch_related('batches').all()
-    return render(request, 'exams/admin/online_exam_list.html', {'exams': exams})
+    from marks.models import ExamCategory
+    selected_category_id = request.GET.get('category', '').strip()
+    exams = OnlineExam.objects.select_related('template', 'category', 'linked_marks_exam').prefetch_related('batches').all()
+    if selected_category_id.isdigit():
+        exams = exams.filter(category_id=int(selected_category_id))
+    categories = ExamCategory.objects.all().order_by('name')
+    return render(request, 'exams/admin/online_exam_list.html', {
+        'exams': exams,
+        'categories': categories,
+        'selected_category_id': selected_category_id,
+    })
 
 
 @admin_faculty_required

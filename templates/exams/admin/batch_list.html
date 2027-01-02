@@ -32,7 +32,8 @@
           <td>{{ b.academic_year }}</td>
           <td><span class="badge bg-info">{{ b.students.count }}</span></td>
           <td class="text-muted small">{{ b.created_at|date:"d M Y" }}</td>
-          <td class="text-end">
+          <td class="text-end d-flex gap-1 justify-content-end">
+            <a href="{% url 'exams_admin_batch_analysis' b.pk %}" class="btn btn-sm btn-outline-success">Analysis</a>
             <a href="{% url 'exams_admin_batch_edit' b.pk %}" class="btn btn-sm btn-outline-primary">Manage Students</a>
           </td>
         </tr>

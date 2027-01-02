@@ -1,10 +1,11 @@
 from django.urls import path
-from . import views
+from . import batch_analysis_views, views
 
 urlpatterns = [
     path('batches/', views.batch_list, name='exams_admin_batches'),
     path('batches/create/', views.batch_builder, name='exams_admin_batch_create'),
     path('batches/<int:pk>/edit/', views.batch_builder, name='exams_admin_batch_edit'),
+    path('batches/<int:pk>/analysis/', batch_analysis_views.batch_analysis, name='exams_admin_batch_analysis'),
     path('batches/<int:pk>/create-accounts/', views.batch_create_accounts_excel, name='exams_admin_batch_create_accounts'),
     path('api/sections/', views.api_sections_for_group, name='exams_admin_api_sections'),
     path('api/students/', views.api_students_for_section, name='exams_admin_api_students'),

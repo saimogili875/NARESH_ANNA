@@ -1,0 +1,514 @@
+{% extends 'base.html' %}
+{% block title %}Batch Analysis — {{ batch.name }}{% endblock %}
+{% block page_title %}Batch Analysis: {{ batch.name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div class="d-flex gap-2 align-items-center flex-wrap">
+    <a href="{% url 'exams_admin_batches' %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back to Batches</a>
+    <span class="badge bg-secondary">{{ batch.academic_year.name }}</span>
+    <span class="badge bg-dark">{{ student_rows|length }} Student(s)</span>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="?{{ base_query }}&export=excel" class="btn btn-outline-success btn-sm"><i class="bi bi-file-earmark-excel"></i> Export Excel</a>
+    {% if selected_student %}
+      <a href="?{{ base_query }}&student_id={{ selected_student.pk }}&export=pdf" class="btn btn-outline-danger btn-sm"><i class="bi bi-file-earmark-pdf"></i> Student PDF</a>
+    {% endif %}
+  </div>
+</div>
+
+{% if is_faculty %}
+<div class="alert alert-info py-2 small mb-3">
+  <i class="bi bi-shield-lock"></i> <strong>Faculty Scope:</strong> Showing figures for your assigned sections only.
+</div>
+{% endif %}
+
+<!-- Filters Bar -->
+<div class="card p-3 mb-3">
+  <form method="get" class="row g-2 align-items-end">
+    {% if selected_student %}<input type="hidden" name="student_id" value="{{ selected_student.pk }}">{% endif %}
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">View</label>
+      <select name="view" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="cumulative" {% if view_mode == 'cumulative' %}selected{% endif %}>Cumulative</option>
+        <option value="daily" {% if view_mode == 'daily' %}selected{% endif %}>Daily</option>
+      </select>
+    </div>
+    {% if view_mode == 'daily' %}
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Date (IST)</label>
+      <input type="date" name="date" value="{{ selected_date }}" class="form-control form-control-sm">
+    </div>
+    {% else %}
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">From</label>
+      <input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">To</label>
+      <input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm">
+    </div>
+    {% endif %}
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Category</label>
+      <select name="category" class="form-select form-select-sm">
+        <option value="">All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat.id }}" {% if category_id == cat.id|stringformat:"s" %}selected{% endif %}>{{ cat.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Search Student</label>
+      <input type="text" name="q" value="{{ search_q }}" placeholder="Name or Adm No" class="form-control form-control-sm">
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Compare Batch</label>
+      <select name="compare_batch_id" class="form-select form-select-sm">
+        <option value="">None</option>
+        {% for ob in other_batches %}
+          <option value="{{ ob.id }}" {% if compare_batch_id == ob.id|stringformat:"s" %}selected{% endif %}>{{ ob.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-auto">
+      <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+      <a href="{% url 'exams_admin_batch_analysis' batch.pk %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+    </div>
+  </form>
+</div>
+
+<!-- Online vs Paper Tabs -->
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item">
+    <a class="nav-link {% if tab == 'online' %}active{% endif %}" href="?view={{ view_mode }}&date={{ selected_date }}&date_from={{ date_from }}&date_to={{ date_to }}&category={{ category_id }}&q={{ search_q }}&compare_batch_id={{ compare_batch_id }}&tab=online">Online Exams ({{ exams_list|length }})</a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link {% if tab == 'paper' %}active{% endif %}" href="?view={{ view_mode }}&date={{ selected_date }}&date_from={{ date_from }}&date_to={{ date_to }}&category={{ category_id }}&q={{ search_q }}&compare_batch_id={{ compare_batch_id }}&tab=paper">Paper Tests ({{ paper_data.exams|length }})</a>
+  </li>
+</ul>
+
+{% if tab == 'paper' %}
+<!-- PAPER TESTS TAB -->
+<div class="card p-3">
+  <h5 class="mb-2">Paper Tests (Offline / Marks Module)</h5>
+  <p class="text-muted small mb-3">Excludes marks exams linked to an online exam to avoid double counting.</p>
+  {% if not paper_data.exams %}
+    <div class="text-center text-muted py-4">No paper test records found for this batch in the selected filter.</div>
+  {% else %}
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle">
+        <thead>
+          <tr>
+            <th>Rank</th>
+            <th>Admission No</th>
+            <th>Name</th>
+            {% for ex in paper_data.exams %}
+              <th>{{ ex.display_name }}<br><span class="text-muted fw-normal small">{{ ex.date|date:"d M Y" }}</span></th>
+            {% endfor %}
+            <th>Total</th>
+            <th>%</th>
+            <th>Trend</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for pr in paper_data.rows %}
+          <tr>
+            <td>{{ pr.rank|default:"-" }}</td>
+            <td class="small">{{ pr.student.admission_number }}</td>
+            <td class="fw-semibold">{{ pr.student.name }}</td>
+            {% for pe in pr.per_exam %}
+              <td class="small">
+                {% if pe %}
+                  <strong>{{ pe.total }}</strong>/{{ pe.max_total }} ({{ pe.pct }}%)
+                  <div class="text-muted" style="font-size:11px;">{% for s, v in pe.subjects.items %}{{ s }}: {{ v }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+                {% else %}-{% endif %}
+              </td>
+            {% endfor %}
+            <td class="fw-semibold">{{ pr.total }} / {{ pr.max_total }}</td>
+            <td>{{ pr.pct }}%</td>
+            <td class="small">{% for pe in pr.per_exam %}{% if pe %}{{ pe.pct }}%{% else %}-{% endif %}{% if not forloop.last %} &rarr; {% endif %}{% endfor %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endif %}
+</div>
+
+{% else %}
+<!-- ONLINE EXAMS TAB -->
+
+<!-- Student Table -->
+<div class="card p-3 mb-3">
+  <form method="get" id="compareForm">
+    <input type="hidden" name="view" value="{{ view_mode }}">
+    <input type="hidden" name="date" value="{{ selected_date }}">
+    <input type="hidden" name="date_from" value="{{ date_from }}">
+    <input type="hidden" name="date_to" value="{{ date_to }}">
+    <input type="hidden" name="category" value="{{ category_id }}">
+    <input type="hidden" name="q" value="{{ search_q }}">
+    <input type="hidden" name="tab" value="online">
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+      <h6 class="mb-0">Students ({{ student_rows|length }})</h6>
+      <div class="d-flex gap-2">
+        {% if selected_student or compare_students %}
+          <a href="?{{ base_query }}" class="btn btn-outline-secondary btn-sm">Back to Batch Report</a>
+        {% endif %}
+        <button type="submit" class="btn btn-outline-primary btn-sm" onclick="return validateCompare();">Compare Selected (2-5)</button>
+      </div>
+    </div>
+    <div class="table-responsive" style="max-height:320px; overflow-y:auto;">
+      <table class="table table-sm table-hover mb-0">
+        <thead>
+          <tr>
+            <th style="width:32px;"></th>
+            <th><a href="?{{ base_query }}&sort=admission_number&dir={% if sort_key == 'admission_number' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">Adm No</a></th>
+            <th><a href="?{{ base_query }}&sort=name&dir={% if sort_key == 'name' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">Name</a></th>
+            <th><a href="?{{ base_query }}&sort=tests_taken&dir={% if sort_key == 'tests_taken' and sort_dir == 'desc' %}asc{% else %}desc{% endif %}">Taken</a></th>
+            <th><a href="?{{ base_query }}&sort=tests_missed&dir={% if sort_key == 'tests_missed' and sort_dir == 'desc' %}asc{% else %}desc{% endif %}">Missed</a></th>
+            <th><a href="?{{ base_query }}&sort=score_pct&dir={% if sort_key == 'score_pct' and sort_dir == 'desc' %}asc{% else %}desc{% endif %}">Score %</a></th>
+            <th><a href="?{{ base_query }}&sort=accuracy&dir={% if sort_key == 'accuracy' and sort_dir == 'desc' %}asc{% else %}desc{% endif %}">Accuracy</a></th>
+            <th><a href="?{{ base_query }}&sort=rank&dir={% if sort_key == 'rank' and sort_dir == 'asc' %}desc{% else %}asc{% endif %}">Rank</a></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in student_rows %}
+          <tr class="{% if selected_student and selected_student.pk == r.student.pk %}table-active{% endif %}">
+            <td><input type="checkbox" name="compare_ids" value="{{ r.student.pk }}" class="form-check-input cmp-chk" {% if r.student.pk in compare_ids_set %}checked{% endif %}></td>
+            <td class="small">{{ r.admission_number }}</td>
+            <td><a href="?{{ base_query }}&student_id={{ r.student.pk }}" class="fw-semibold text-decoration-none">{{ r.name }}</a> <span class="text-muted small">({{ r.section }})</span></td>
+            <td>{{ r.tests_taken }}</td>
+            <td>{{ r.tests_missed }}</td>
+            <td>{{ r.score_pct }}%</td>
+            <td>{{ r.accuracy }}%</td>
+            <td>{{ r.rank|default:"-" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="text-center text-muted py-3">No students found in this batch/scope.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </form>
+</div>
+
+{% if comparison_reports %}
+<!-- MODE C: SIDE-BY-SIDE COMPARISON (2 to 5 STUDENTS) -->
+<div class="card p-3 mb-3">
+  <h5 class="mb-3">Side-by-Side Comparison ({{ comparison_reports|length }} Students)</h5>
+  <div class="table-responsive">
+    <table class="table table-bordered table-sm align-middle">
+      <thead>
+        <tr>
+          <th>Section / Metric</th>
+          {% for item in comparison_reports %}
+            <th>{{ item.student.name }}<br><span class="text-muted small fw-normal">{{ item.student.admission_number }}</span></th>
+          {% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>1. Overview:</strong> Score / Max (%)</td>{% for item in comparison_reports %}<td>{% if item.report.has_data %}{{ item.report.total_score }} / {{ item.report.max_score }} ({{ item.report.score_pct }}%){% else %}No Data{% endif %}</td>{% endfor %}</tr>
+        <tr><td>Avg Rank / Missed</td>{% for item in comparison_reports %}<td>{% if item.report.has_data %}Rank {{ item.report.avg_rank|default:"-" }} | Missed {{ item.report.missed_count }}{% else %}Missed {{ item.report.missed_count }}{% endif %}</td>{% endfor %}</tr>
+        <tr><td>Accuracy / Attempted</td>{% for item in comparison_reports %}<td>{% if item.report.has_data %}{{ item.report.accuracy }}% ({{ item.report.attempted }}/{{ item.report.total_questions }}){% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td>Positive / Lost</td>{% for item in comparison_reports %}<td>{% if item.report.has_data %}+{{ item.report.positive_marks }} / -{{ item.report.marks_lost }}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td><strong>2. Performance:</strong> C / W / NA / NV</td>{% for item in comparison_reports %}<td>{% if item.report.has_data %}{{ item.report.correct_count }} / {{ item.report.wrong_count }} / {{ item.report.not_attempted_count }} / {{ item.report.not_visited_count }}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td><strong>3. Score Potential:</strong> Actual vs Potential</td>{% for item in comparison_reports %}<td>{% if item.report.has_data %}{{ item.report.total_score }} vs {{ item.report.potential_score }} ({{ item.report.potential_pct }}%){% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td><strong>4. Attempt:</strong> Perfect / Wasted / Overtime / Confused</td>{% for item in comparison_reports %}<td>{% if item.report.has_data %}{{ item.report.perfect_count }} / {{ item.report.wasted_count }} / {{ item.report.overtime_count }} / {{ item.report.confused_count }}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td><strong>5. Time:</strong> Total / Avg per Q</td>{% for item in comparison_reports %}<td>{% if item.report.has_data %}{{ item.report.total_time_mins }}m ({{ item.report.avg_time_per_q_sec }}s/Q){% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td><strong>6. Difficulty:</strong> Easy / Mod / Tough (C/T)</td>{% for item in comparison_reports %}<td class="small">{% if item.report.has_data %}{% for d in item.report.diff_totals %}{{ d.label }}: {{ d.correct }}/{{ d.total }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td><strong>7. Question Journey:</strong> Tests Taken</td>{% for item in comparison_reports %}<td class="small">{% if item.report.has_data %}{% for se in item.report.student_exams %}{{ se.exam.title }}: {{ se.analytics.total_score }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td><strong>8. Weak Chapters (Top 3)</strong></td>{% for item in comparison_reports %}<td class="small">{% if item.report.has_data %}{% for wc in item.report.weak_chapters|slice:":3" %}{{ wc.chapter }} ({{ wc.accuracy }}%){% if not forloop.last %}<br>{% endif %}{% empty %}-{% endfor %}{% else %}-{% endif %}</td>{% endfor %}</tr>
+        <tr><td><strong>9. Comparative vs Top 10%</strong></td>{% for item in comparison_reports %}<td>{% if item.report.has_data %}{{ item.report.comparative.you.pct }}% vs {{ item.report.comparative.top10.pct }}%{% else %}-{% endif %}</td>{% endfor %}</tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% elif selected_student %}
+<!-- MODE B: SINGLE STUDENT 9-SECTION REPORT -->
+<div class="card p-3 mb-3">
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <div>
+      <h5 class="mb-0">{{ selected_student.name }} <span class="text-muted small">({{ selected_student.admission_number }})</span></h5>
+      <div class="small text-muted">Section: {{ selected_student.section.name }}</div>
+    </div>
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+      <div class="btn-group btn-group-sm">
+        <a href="?view=daily&date={{ selected_date }}&category={{ category_id }}&q={{ search_q }}&student_id={{ selected_student.pk }}" class="btn {% if view_mode == 'daily' %}btn-primary{% else %}btn-outline-primary{% endif %}">Daily</a>
+        <a href="?view=cumulative&date_from={{ date_from }}&date_to={{ date_to }}&category={{ category_id }}&q={{ search_q }}&student_id={{ selected_student.pk }}" class="btn {% if view_mode == 'cumulative' %}btn-primary{% else %}btn-outline-primary{% endif %}">Cumulative</a>
+      </div>
+      {% if prev_student %}
+        <a href="?{{ base_query }}&student_id={{ prev_student.pk }}" class="btn btn-outline-secondary btn-sm">&larr; Prev</a>
+      {% endif %}
+      {% if next_student %}
+        <a href="?{{ base_query }}&student_id={{ next_student.pk }}" class="btn btn-outline-secondary btn-sm">Next &rarr;</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if not student_report.has_data %}
+    <div class="text-center text-muted py-4">No submitted online exam attempts for {{ selected_student.name }} in this filter. (Missed: {{ student_report.missed_count }})</div>
+  {% else %}
+    <!-- 1. Overview -->
+    <h6 class="border-bottom pb-1">1. Overview</h6>
+    <div class="row g-2 mb-3">
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Score</div><div class="fw-bold">{{ student_report.total_score }} / {{ student_report.max_score }} ({{ student_report.score_pct }}%)</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Rank{% if view_mode == 'cumulative' %} (Avg){% endif %}</div><div class="fw-bold">{{ student_report.avg_rank|default:"-" }}</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Accuracy</div><div class="fw-bold">{{ student_report.accuracy }}%</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Attempted</div><div class="fw-bold">{{ student_report.attempted }} / {{ student_report.total_questions }}</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Positive / Lost</div><div class="fw-bold">+{{ student_report.positive_marks }} / -{{ student_report.marks_lost }}</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Time / Missed</div><div class="fw-bold">{{ student_report.total_time_mins }}m | {{ student_report.missed_count }} missed</div></div></div>
+    </div>
+
+    <!-- 2. Performance -->
+    <h6 class="border-bottom pb-1">2. Performance (Subject Breakdown)</h6>
+    <div class="table-responsive mb-3">
+      <table class="table table-sm table-bordered">
+        <thead><tr><th>Subject</th><th>Correct</th><th>Wrong</th><th>Not Attempted</th><th>Not Visited</th><th>Accuracy</th><th>Score</th></tr></thead>
+        <tbody>
+          {% for s in student_report.subjects_list %}
+          <tr><td>{{ s.name }}</td><td>{{ s.correct }}</td><td>{{ s.wrong }}</td><td>{{ s.not_attempted }}</td><td>{{ s.not_visited }}</td><td>{{ s.accuracy }}%</td><td>{{ s.score }} / {{ s.max_score }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if student_report.trend %}
+    <div class="small mb-3"><strong>Trend:</strong> {% for tr in student_report.trend %}{{ tr.title }}: {{ tr.pct }}% (Rank {{ tr.rank|default:"-" }}){% if not forloop.last %} &rarr; {% endif %}{% endfor %}</div>
+    {% endif %}
+
+    <!-- 3. Score Potential -->
+    <h6 class="border-bottom pb-1">3. Score Potential</h6>
+    <p class="small mb-3">Actual Score: <strong>{{ student_report.total_score }}</strong> ({{ student_report.score_pct }}%) &rarr; Potential Score: <strong>{{ student_report.potential_score }}</strong> ({{ student_report.potential_pct }}%)</p>
+
+    <!-- 4. Attempt -->
+    <h6 class="border-bottom pb-1">4. Attempt Quality</h6>
+    <div class="d-flex gap-3 flex-wrap small mb-3">
+      <span class="badge bg-success">Perfect: {{ student_report.perfect_count }}</span>
+      <span class="badge bg-danger">Wasted: {{ student_report.wasted_count }}</span>
+      <span class="badge bg-warning text-dark">Overtime: {{ student_report.overtime_count }}</span>
+      <span class="badge bg-secondary">Confused: {{ student_report.confused_count }}</span>
+    </div>
+
+    <!-- 5. Time -->
+    <h6 class="border-bottom pb-1">5. Time Analysis</h6>
+    <p class="small mb-2">Correct: {{ student_report.time_correct_mins }}m | Wrong: {{ student_report.time_wrong_mins }}m | Unattempted: {{ student_report.time_unattempted_mins }}m | Avg per Q: {{ student_report.avg_time_per_q_sec }}s</p>
+    <div class="table-responsive mb-3">
+      <table class="table table-sm table-bordered">
+        <thead><tr><th>30-min Slot</th><th>Correct</th><th>Wrong</th><th>Total</th></tr></thead>
+        <tbody>
+          {% for sl in student_report.time_slots %}
+          <tr><td>{{ sl.label }}</td><td>{{ sl.correct }}</td><td>{{ sl.wrong }}</td><td>{{ sl.total }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 6. Difficulty -->
+    <h6 class="border-bottom pb-1">6. Difficulty</h6>
+    <div class="table-responsive mb-3">
+      <table class="table table-sm table-bordered">
+        <thead><tr><th>Difficulty</th><th>Total</th><th>Attempted</th><th>Correct</th><th>Wrong</th><th>Unattempted</th></tr></thead>
+        <tbody>
+          {% for d in student_report.diff_totals %}
+          <tr><td>{{ d.label }}</td><td>{{ d.total }}</td><td>{{ d.attempted }}</td><td>{{ d.correct }}</td><td>{{ d.wrong }}</td><td>{{ d.unattempted }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 7. Question Journey -->
+    <h6 class="border-bottom pb-1">7. Question Journey</h6>
+    <div class="table-responsive mb-3">
+      <table class="table table-sm table-bordered">
+        <thead><tr><th>Exam</th><th>Score</th><th>Accuracy</th><th>Rank</th><th>Time</th></tr></thead>
+        <tbody>
+          {% for se in student_report.student_exams %}
+          <tr>
+            <td>{{ se.exam.title }}</td>
+            <td>{{ se.analytics.total_score }} / {{ se.analytics.max_score }}</td>
+            <td>{{ se.analytics.accuracy }}%</td>
+            <td>{% if se.rank %}{{ se.rank.0 }} / {{ se.rank.1 }}{% else %}-{% endif %}</td>
+            <td>{{ se.analytics.total_time_mins }}m</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 8. Question by Question / Weak Chapters -->
+    <h6 class="border-bottom pb-1">8. Question by Question / Weak Chapters</h6>
+    {% if student_report.single_attempt %}
+      <div class="table-responsive mb-3" style="max-height:280px; overflow-y:auto;">
+        <table class="table table-sm table-bordered">
+          <thead><tr><th>#</th><th>Subject</th><th>Chapter</th><th>Your Ans</th><th>Correct Ans</th><th>Status</th><th>Time</th></tr></thead>
+          <tbody>
+            {% for qr in student_report.single_attempt.breakdown_rows %}
+            <tr>
+              <td>{{ qr.idx }}</td><td>{{ qr.subject }}</td><td>{{ qr.chapter }}</td>
+              <td>{{ qr.selected|default:"-" }}</td><td>{{ qr.correct_answer }}</td>
+              <td>{{ qr.status_label }}</td><td>{{ qr.time_fmt }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="row g-2 mb-3">
+        <div class="col-md-6">
+          <div class="small fw-semibold mb-1">Weak Chapters</div>
+          <table class="table table-sm table-bordered">
+            <thead><tr><th>Chapter</th><th>Accuracy</th><th>Marks Lost</th></tr></thead>
+            <tbody>{% for wc in student_report.weak_chapters|slice:":8" %}<tr><td>{{ wc.subject }} - {{ wc.chapter }}</td><td>{{ wc.accuracy }}%</td><td>{{ wc.marks_lost }}</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+        <div class="col-md-6">
+          <div class="small fw-semibold mb-1">Repeated / Wrong Questions</div>
+          <table class="table table-sm table-bordered">
+            <thead><tr><th>Exam</th><th>Chapter</th><th>Question</th></tr></thead>
+            <tbody>{% for rm in student_report.repeated_mistakes|slice:":8" %}<tr><td>{{ rm.exam_title }}</td><td>{{ rm.chapter }}</td><td class="small">{{ rm.text }}</td></tr>{% endfor %}</tbody>
+          </table>
+        </div>
+      </div>
+    {% endif %}
+
+    <!-- 9. Comparative -->
+    <h6 class="border-bottom pb-1">9. Comparative (Same {{ student_report.comparative.same_exam_count }} Exam(s))</h6>
+    <table class="table table-sm table-bordered mb-0">
+      <thead><tr><th>Group</th><th>Score %</th><th>Accuracy %</th><th>Time (m)</th></tr></thead>
+      <tbody>
+        <tr><td>{{ selected_student.name }}</td><td>{{ student_report.comparative.you.pct }}%</td><td>{{ student_report.comparative.you.accuracy }}%</td><td>{{ student_report.comparative.you.time_mins }}</td></tr>
+        <tr><td>Batch Top 10% (n={{ student_report.comparative.top10.count }})</td><td>{{ student_report.comparative.top10.pct }}%</td><td>{{ student_report.comparative.top10.accuracy }}%</td><td>{{ student_report.comparative.top10.time_mins }}</td></tr>
+        <tr><td>Batch Top 25% (n={{ student_report.comparative.top25.count }})</td><td>{{ student_report.comparative.top25.pct }}%</td><td>{{ student_report.comparative.top25.accuracy }}%</td><td>{{ student_report.comparative.top25.time_mins }}</td></tr>
+      </tbody>
+    </table>
+  {% endif %}
+</div>
+
+{% else %}
+<!-- MODE A: BATCH 9-SECTION REPORT -->
+<div class="card p-3 mb-3">
+  <h5 class="mb-3">Batch Report {% if is_faculty %}<span class="badge bg-info text-dark">Your Assigned Sections Only</span>{% endif %}</h5>
+  {% if not batch_report.has_data %}
+    <div class="text-center text-muted py-4">No submitted online exam attempts found for the selected filters.</div>
+  {% else %}
+    <!-- 1. Overview -->
+    <h6 class="border-bottom pb-1">1. Overview</h6>
+    <div class="row g-2 mb-3">
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Appeared</div><div class="fw-bold">{{ batch_report.appeared_count }}</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Absent</div><div class="fw-bold">{{ batch_report.absent_count }}</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Average %</div><div class="fw-bold">{{ batch_report.avg_pct }}%</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Highest %</div><div class="fw-bold">{{ batch_report.highest_pct }}%</div></div></div>
+      <div class="col-md-2 col-6"><div class="p-2 border rounded"><div class="small text-muted">Lowest %</div><div class="fw-bold">{{ batch_report.lowest_pct }}%</div></div></div>
+    </div>
+
+    <!-- 2. Performance & 3. Score Potential & 4. Attempt -->
+    <h6 class="border-bottom pb-1">2. Performance, 3. Score Potential &amp; 4. Attempt Quality (By Subject)</h6>
+    <div class="table-responsive mb-3">
+      <table class="table table-sm table-bordered">
+        <thead>
+          <tr><th>Subject</th><th>Correct</th><th>Wrong</th><th>Not Attempted</th><th>Not Visited</th><th>Actual vs Potential</th><th>Perfect / Wasted / Overtime / Confused</th></tr>
+        </thead>
+        <tbody>
+          {% for s in batch_report.subjects_list %}
+          <tr>
+            <td>{{ s.name }}</td><td>{{ s.correct }}</td><td>{{ s.wrong }}</td><td>{{ s.not_attempted }}</td><td>{{ s.not_visited }}</td>
+            <td>{{ s.actual_pct }}% vs {{ s.potential_pct }}%</td>
+            <td>{{ s.perfect }} / {{ s.wasted }} / {{ s.overtime }} / {{ s.confused }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 5. Time -->
+    <h6 class="border-bottom pb-1">5. Time Analysis</h6>
+    <p class="small mb-2">Total: {{ batch_report.total_time_mins }}m | Correct: {{ batch_report.time_correct_mins }}m | Wrong: {{ batch_report.time_wrong_mins }}m | Unattempted: {{ batch_report.time_unattempted_mins }}m</p>
+    <div class="table-responsive mb-3">
+      <table class="table table-sm table-bordered">
+        <thead><tr><th>30-min Slot</th><th>Correct</th><th>Wrong</th><th>Total</th></tr></thead>
+        <tbody>
+          {% for sl in batch_report.time_slots %}
+          <tr><td>{{ sl.label }}</td><td>{{ sl.correct }}</td><td>{{ sl.wrong }}</td><td>{{ sl.total }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 6. Difficulty -->
+    <h6 class="border-bottom pb-1">6. Difficulty</h6>
+    <div class="table-responsive mb-3">
+      <table class="table table-sm table-bordered">
+        <thead><tr><th>Difficulty</th><th>Correct</th><th>Wrong</th><th>Unattempted</th></tr></thead>
+        <tbody>
+          {% for d in batch_report.diff_totals %}
+          <tr><td>{{ d.label }}</td><td>{{ d.correct }}</td><td>{{ d.wrong }}</td><td>{{ d.unattempted }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 7. Question Journey (Most Revisited & Most Skipped) -->
+    <h6 class="border-bottom pb-1">7. Question Journey (Most Revisited &amp; Most Skipped)</h6>
+    <div class="row g-2 mb-3">
+      <div class="col-md-6">
+        <div class="small fw-semibold mb-1">Most Revisited</div>
+        <table class="table table-sm table-bordered">
+          <thead><tr><th>Subject</th><th>Question</th><th>Revisits</th></tr></thead>
+          <tbody>{% for q in batch_report.most_revisited|slice:":5" %}<tr><td>{{ q.subject }}</td><td class="small">{{ q.text|truncatechars:60 }}</td><td>{{ q.revisits }}</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+      <div class="col-md-6">
+        <div class="small fw-semibold mb-1">Most Skipped</div>
+        <table class="table table-sm table-bordered">
+          <thead><tr><th>Subject</th><th>Question</th><th>% Skipped</th></tr></thead>
+          <tbody>{% for q in batch_report.most_skipped|slice:":5" %}<tr><td>{{ q.subject }}</td><td class="small">{{ q.text|truncatechars:60 }}</td><td>{{ q.pct_skipped }}%</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 8. Question by Question -->
+    <h6 class="border-bottom pb-1">8. Question by Question</h6>
+    <div class="table-responsive mb-3" style="max-height:260px; overflow-y:auto;">
+      <table class="table table-sm table-bordered">
+        <thead><tr><th>Subject</th><th>Chapter</th><th>Question</th><th>% Correct</th><th>% Wrong</th><th>% Skipped</th><th>Most Wrong Opt</th></tr></thead>
+        <tbody>
+          {% for q in batch_report.question_breakdown %}
+          <tr>
+            <td>{{ q.subject }}</td><td>{{ q.chapter }}</td><td class="small">{{ q.text|truncatechars:60 }}</td>
+            <td>{{ q.pct_correct }}%</td><td>{{ q.pct_wrong }}%</td><td>{{ q.pct_skipped }}%</td><td>{{ q.most_wrong_option }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- 9. Comparative (Batch vs Batch on shared exams) -->
+    <h6 class="border-bottom pb-1">9. Comparative (Batch vs Batch on Shared Exams)</h6>
+    {% if batch_comparison %}
+      <table class="table table-sm table-bordered mb-0">
+        <thead><tr><th>Batch (Shared Exams: {{ batch_comparison.shared_exam_count }})</th><th>Attempts</th><th>Avg Score %</th><th>Accuracy %</th><th>Avg Time (m)</th></tr></thead>
+        <tbody>
+          <tr><td>{{ batch.name }}</td><td>{{ batch_comparison.this_batch.attempts }}</td><td>{{ batch_comparison.this_batch.avg_pct }}%</td><td>{{ batch_comparison.this_batch.accuracy }}%</td><td>{{ batch_comparison.this_batch.avg_time_mins }}</td></tr>
+          <tr><td>{{ other_batch.name }}</td><td>{{ batch_comparison.other_batch.attempts }}</td><td>{{ batch_comparison.other_batch.avg_pct }}%</td><td>{{ batch_comparison.other_batch.accuracy }}%</td><td>{{ batch_comparison.other_batch.avg_time_mins }}</td></tr>
+        </tbody>
+      </table>
+    {% else %}
+      <p class="small text-muted mb-0">Select another batch in "Compare Batch" above to compare performance on shared exams.</p>
+    {% endif %}
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}
+
+<script>
+function validateCompare() {
+  var checked = document.querySelectorAll('.cmp-chk:checked').length;
+  if (checked < 2 || checked > 5) {
+    alert('Please select between 2 and 5 students to compare.');
+    return false;
+  }
+  return true;
+}
+</script>
+{% endblock %}
