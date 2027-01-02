@@ -1,0 +1,37 @@
+<div class="card student-details-card" style="padding:16px 20px; margin-bottom:18px; border:1px solid #E2E8F0; border-radius:12px; background:#fff;">
+  <div style="font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:#64748B; margin-bottom:12px;">
+    Student Details
+  </div>
+  <div style="display:flex; align-items:flex-start; gap:16px; flex-wrap:wrap;">
+    {% if student.photo and student.photo.name %}
+      <img src="{% url 'exam_my_photo' %}" alt="{{ student.name }}"
+           style="width:72px; height:72px; border-radius:10px; object-fit:cover; border:2px solid #D9A441; flex-shrink:0;">
+    {% endif %}
+    <div style="flex:1; min-width:220px; display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px 16px; font-size:13.5px;">
+      {% if student.name %}
+        <div><span style="color:#64748B; font-size:12px; display:block;">Student Name</span><strong>{{ student.name }}</strong></div>
+      {% endif %}
+      {% if student.admission_number %}
+        <div><span style="color:#64748B; font-size:12px; display:block;">Admission Number</span><strong>{{ student.admission_number }}</strong></div>
+      {% endif %}
+      {% if student.hall_ticket_number %}
+        <div><span style="color:#64748B; font-size:12px; display:block;">Hall Ticket Number</span><strong>{{ student.hall_ticket_number }}</strong></div>
+      {% endif %}
+      {% if student.father_name %}
+        <div><span style="color:#64748B; font-size:12px; display:block;">Father's Name</span><strong>{{ student.father_name }}</strong></div>
+      {% endif %}
+      {% if student.section and student.section.group %}
+        <div><span style="color:#64748B; font-size:12px; display:block;">Group</span><strong>{{ student.section.group.name }}</strong></div>
+      {% endif %}
+      {% if student.section and student.section.year %}
+        <div><span style="color:#64748B; font-size:12px; display:block;">Year</span><strong>{{ student.section.get_year_display }}</strong></div>
+      {% endif %}
+      {% if student.section and student.section.name %}
+        <div><span style="color:#64748B; font-size:12px; display:block;">Section</span><strong>{{ student.section.name }}</strong></div>
+      {% endif %}
+      {% if exam.title %}
+        <div><span style="color:#64748B; font-size:12px; display:block;">Exam Name</span><strong>{{ exam.title }}</strong></div>
+      {% endif %}
+    </div>
+  </div>
+</div>
