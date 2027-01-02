@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.utils import timezone
 from django.contrib.admin.sites import NotRegistered
 from axes.models import AccessAttempt
+from .admin_actions import ResetStudentPasswordsMixin
 from .models import User, AcademicYear, Group, Section, LoginSession, ActivityLog, Enquiry
 
 from django.contrib import messages
@@ -108,10 +109,13 @@ class GroupAdmin(admin.ModelAdmin):
 
 
 @admin.register(Section)
-class SectionAdmin(admin.ModelAdmin):
+class SectionAdmin(ResetStudentPasswordsMixin, admin.ModelAdmin):
     list_display = ('__str__', 'group', 'year', 'name', 'academic_year')
     list_filter = ('year', 'group', 'academic_year')
-    actions = ['bulk_create_student_accounts_action']
+    actions = ['bulk_create_student_accounts_action', 'reset_student_passwords_action']
+
+    def students_for(self, queryset):
+        return Student.objects.filter(section__in=queryset)
 
     @admin.action(description='Create student login accounts & download one-time Excel')
     def bulk_create_student_accounts_action(self, request, queryset):
