@@ -1498,3 +1498,31 @@ class ExamQuestionUploadAndStorageTests(TestCase):
             self.assertEqual(r_img.status_code, 200)
             r_pho = self.client.get(reverse('exam_my_photo'))
             self.assertEqual(r_pho.status_code, 200)
+
+
+class BatchResetStudentPasswordsActionTests(TestCase):
+    def test_action_through_admin_page_resets_batch_students(self):
+        ay = AcademicYear.objects.create(
+            name='2026-2027-BR', is_active=True, start_date='2026-06-01', end_date='2027-04-30',
+        )
+        batch = Batch.objects.create(name='Reset Batch', academic_year=ay)
+        student = Student.objects.create(
+            admission_number='26NRI0201', name='Batch Student',
+            mobile='9876543210', academic_year=ay,
+        )
+        batch.students.add(student)
+        admin_user = User.objects.create_superuser(
+            username='root_reset', password='KeepMe#123', email='r@example.com',
+        )
+        self.client.force_login(admin_user)
+
+        res = self.client.post(reverse('admin:exams_batch_changelist'), {
+            'action': 'reset_student_passwords_action',
+            '_selected_action': [batch.pk],
+        })
+
+        self.assertEqual(res.status_code, 302)
+        student.refresh_from_db()
+        self.assertTrue(student.user.check_password('srinri@2026'))
+        admin_user.refresh_from_db()
+        self.assertTrue(admin_user.check_password('KeepMe#123'))
