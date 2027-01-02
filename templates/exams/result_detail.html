@@ -46,6 +46,7 @@
   </header>
 
   <main class="wrap">
+    {% include 'exams/_student_details_card.html' %}
     <div class="kpi-grid">
       <div class="kpi"><div class="val">{{ score }} / {{ max_score }}</div><div class="lbl">Score</div></div>
       <div class="kpi"><div class="val">{{ attempted }} / {{ total_questions }}</div><div class="lbl">Attempted</div></div>

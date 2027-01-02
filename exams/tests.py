@@ -1526,3 +1526,102 @@ class BatchResetStudentPasswordsActionTests(TestCase):
         self.assertTrue(student.user.check_password('srinri@2026'))
         admin_user.refresh_from_db()
         self.assertTrue(admin_user.check_password('KeepMe#123'))
+
+
+class StudentDetailsCardTests(TestCase):
+    def setUp(self):
+        from datetime import date, timedelta
+        from decimal import Decimal
+        from django.utils import timezone
+        from .models import ExamAttempt, ExamTemplate, ExamTemplateSection, OnlineExam
+
+        self.ay = AcademicYear.objects.create(
+            name='2026-2027-SD', is_active=True, start_date='2026-06-01', end_date='2027-04-30',
+        )
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
+        self.sec = Section.objects.create(group=self.group, year='1', name='SD-A', academic_year=self.ay)
+        self.subj, _ = Subject.objects.get_or_create(name='Physics')
+
+        self.u1 = User.objects.create_user(username='26SD001', password='pw', role='student')
+        self.s1 = Student.objects.create(
+            admission_number='26SD001',
+            hall_ticket_number='HT-99881',
+            name='Ananya Sharma',
+            father_name='Ramesh Sharma',
+            mobile='9876500001',
+            aadhaar='123456789012',
+            apaar_id='APAAR-1111',
+            address='123 Secret Lane',
+            date_of_birth=date(2009, 5, 14),
+            section=self.sec,
+            academic_year=self.ay,
+            user=self.u1,
+            is_active=True,
+        )
+        self.u2 = User.objects.create_user(username='26SD002', password='pw', role='student')
+        self.s2 = Student.objects.create(
+            admission_number='26SD002',
+            hall_ticket_number='HT-77777',
+            name='Vikram Rao',
+            father_name='Suresh Rao',
+            mobile='9876500002',
+            section=self.sec,
+            academic_year=self.ay,
+            user=self.u2,
+            is_active=True,
+        )
+
+        self.batch = Batch.objects.create(name='SD Batch', academic_year=self.ay)
+        self.batch.students.add(self.s1, self.s2)
+
+        self.tpl = ExamTemplate.objects.create(name='SD Tpl', duration_minutes=60)
+        ExamTemplateSection.objects.create(
+            template=self.tpl, subject=self.subj, question_type='single',
+            question_count=1, marks_correct=Decimal('4.00'), marks_wrong=Decimal('1.00'), order=1,
+        )
+        now = timezone.now()
+        self.exam = OnlineExam.objects.create(
+            title='SD Grand Test', exam_type='mock', template=self.tpl,
+            window_start=now - timedelta(hours=2), window_end=now + timedelta(hours=2),
+            duration_minutes=60, is_published=True, result_released=True,
+        )
+        self.exam.batches.add(self.batch)
+
+        ExamAttempt.objects.create(
+            online_exam=self.exam, student=self.s1, status='submitted',
+            server_end_time=now + timedelta(hours=1), submitted_at=now,
+            total_score=Decimal('4.00'),
+        )
+        ExamAttempt.objects.create(
+            online_exam=self.exam, student=self.s2, status='submitted',
+            server_end_time=now + timedelta(hours=1), submitted_at=now,
+            total_score=Decimal('0.00'),
+        )
+
+    def test_cards_show_logged_in_student_only_and_hide_sensitive_fields(self):
+        self.client.force_login(self.u1)
+        for url_name in ('exam_result', 'exam_result_analytics'):
+            res = self.client.get(reverse(url_name, args=[self.exam.pk]))
+            self.assertEqual(res.status_code, 200)
+            self.assertContains(res, 'Student Details')
+            self.assertContains(res, 'Ananya Sharma')
+            self.assertContains(res, '26SD001')
+            self.assertContains(res, 'HT-99881')
+            self.assertContains(res, 'Ramesh Sharma')
+            self.assertContains(res, 'SD-A')
+            self.assertContains(res, 'SD Grand Test')
+            # No photo -> no broken img tag for exam_my_photo
+            self.assertNotContains(res, reverse('exam_my_photo'))
+            # Other student's details must not appear
+            self.assertNotContains(res, 'Vikram Rao')
+            self.assertNotContains(res, 'HT-77777')
+            # Sensitive fields must not appear
+            self.assertNotContains(res, '123456789012')
+            self.assertNotContains(res, 'APAAR-1111')
+            self.assertNotContains(res, '9876500001')
+            self.assertNotContains(res, '123 Secret Lane')
+
+        # Even if URL has query params trying to spoof another admission_number, it is ignored
+        res_spoof = self.client.get(reverse('exam_result', args=[self.exam.pk]), {'admission_number': '26SD002'})
+        self.assertContains(res_spoof, 'Ananya Sharma')
+        self.assertNotContains(res_spoof, 'Vikram Rao')
