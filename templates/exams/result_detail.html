@@ -135,7 +135,7 @@
           <strong style="margin-left:8px;">Marks: {{ q.marks_awarded }}</strong> · Time: {{ q.time_spent }}s (Ideal {{ q.ideal_seconds }}s)
         </span>
       </div>
-      <div style="font-size:15px; line-height:1.55;">{{ q.text }}</div>
+      <div style="font-size:15px; line-height:1.55; white-space:pre-line;">{{ q.text }}</div>
       {% if q.question_type == 'single' %}
         <div style="margin-top:8px; font-size:13.5px;">
           {% for k, v in q.options.items %}
