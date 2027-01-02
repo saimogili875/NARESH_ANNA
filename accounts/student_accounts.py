@@ -6,11 +6,11 @@ from django.http import HttpResponse
 
 from .models import User
 
-_PW_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'
+DEFAULT_STUDENT_PASSWORD = 'srinri@2026'
 
 
 def generate_temp_password(length=10):
-    return ''.join(secrets.choice(_PW_ALPHABET) for _ in range(length))
+    return DEFAULT_STUDENT_PASSWORD
 
 
 def bulk_create_student_accounts(students_qs, filename='student_accounts.xlsx'):

@@ -704,6 +704,7 @@ class StudentPhase1Tests(TestCase):
         self.assertEqual(len(rows), 2)  # header + s2 (s1 already had account)
         self.assertEqual(rows[1][0], '26NRI0002')
         temp_pw = rows[1][4]
+        self.assertEqual(temp_pw, 'srinri@2026')
         self.assertTrue(s2.user.check_password(temp_pw))
 
         # Running again skips s2 because account already exists
