@@ -704,6 +704,7 @@ class StudentPhase1Tests(TestCase):
         self.assertEqual(len(rows), 2)  # header + s2 (s1 already had account)
         self.assertEqual(rows[1][0], '26NRI0002')
         temp_pw = rows[1][4]
+        self.assertEqual(temp_pw, 'srinri@2026')
         self.assertTrue(s2.user.check_password(temp_pw))
 
         # Running again skips s2 because account already exists
@@ -714,3 +715,140 @@ class StudentPhase1Tests(TestCase):
 
 
 
+
+
+class DefaultStudentPasswordTests(TestCase):
+    DEFAULT = 'srinri@2026'
+
+    def setUp(self):
+        self.ay = AcademicYear.objects.create(
+            name='2026-2027-DP', is_active=True, start_date='2026-06-01', end_date='2027-04-30',
+        )
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
+        self.section = Section.objects.create(
+            group=self.group, year='1', name='DP-A', academic_year=self.ay,
+        )
+        self.new_student = self._student('26NRI0101')
+        self.old_user = User.objects.create_user(
+            username='26NRI0102', password='ChosenPass#1', role=User.ROLE_STUDENT,
+        )
+        self.old_student = self._student('26NRI0102', user=self.old_user)
+        self.protected = [
+            User.objects.create_user(username='adm_dp', password='KeepMe#123', role=User.ROLE_ADMIN),
+            User.objects.create_user(username='fac_dp', password='KeepMe#123', role=User.ROLE_FACULTY),
+            User.objects.create_user(username='acc_dp', password='KeepMe#123', role=User.ROLE_ACCOUNTS),
+            User.objects.create_user(
+                username='root_dp', password='KeepMe#123', role=User.ROLE_STUDENT, is_superuser=True,
+            ),
+            User.objects.create_user(
+                username='stf_dp', password='KeepMe#123', role=User.ROLE_STUDENT, is_staff=True,
+            ),
+        ]
+
+    def _student(self, admission_number, **extra):
+        extra.setdefault('section', self.section)
+        return Student.objects.create(
+            admission_number=admission_number, name='Test Student',
+            mobile='9876543210', academic_year=self.ay, **extra,
+        )
+
+    def _run(self, *args):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command('reset_student_passwords', *args, stdout=out)
+        return out.getvalue()
+
+    def _snapshot(self):
+        return list(User.objects.filter(pk__in=[u.pk for u in self.protected])
+                    .order_by('pk').values_list('password', 'must_change_password', 'role'))
+
+    def test_new_student_account_gets_default_password(self):
+        self._run()
+        self.new_student.refresh_from_db()
+        user = self.new_student.user
+        self.assertEqual(user.username, '26NRI0101')
+        self.assertEqual(user.role, User.ROLE_STUDENT)
+        self.assertTrue(user.must_change_password)
+        self.assertTrue(user.check_password(self.DEFAULT))
+
+    def test_existing_student_account_is_reset(self):
+        self._run()
+        self.old_user.refresh_from_db()
+        self.assertTrue(self.old_user.check_password(self.DEFAULT))
+        self.assertTrue(self.old_user.must_change_password)
+
+    def test_admin_faculty_and_superuser_untouched(self):
+        self._student('adm_dp')
+        self._student('26NRI0103', user=self.protected[1])
+        before = self._snapshot()
+        output = self._run()
+        self.assertEqual(self._snapshot(), before)
+        self.assertIn('skipped 2.', output)
+
+    def test_inactive_student_gets_no_account(self):
+        inactive = self._student('26NRI0104', is_active=False)
+        self._run()
+        inactive.refresh_from_db()
+        self.assertIsNone(inactive.user)
+
+    def test_orphaned_student_account_is_linked_and_reset(self):
+        orphan = User.objects.create_user(
+            username='26NRI0101', password='Old#12345', role=User.ROLE_STUDENT,
+        )
+        self.assertIn('created 0, linked 1, reset 2', self._run())
+        self.new_student.refresh_from_db()
+        orphan.refresh_from_db()
+        self.assertEqual(self.new_student.user, orphan)
+        self.assertTrue(orphan.check_password(self.DEFAULT))
+
+    def test_dry_run_changes_nothing(self):
+        users_before = User.objects.count()
+        output = self._run('--dry-run')
+        self.assertIn('DRY RUN', output)
+        self.assertEqual(User.objects.count(), users_before)
+        self.old_user.refresh_from_db()
+        self.assertTrue(self.old_user.check_password('ChosenPass#1'))
+
+    def test_student_can_log_in_at_exam_login(self):
+        self._run()
+        for admission_number in ('26nri0101', '26NRI0102'):
+            with self.subTest(admission_number=admission_number):
+                client = Client()
+                res = client.post('/exam/login/', {
+                    'admission_number': admission_number, 'password': self.DEFAULT,
+                })
+                self.assertRedirects(res, '/exam/change-password/', fetch_redirect_response=False)
+                self.assertIn('_auth_user_id', client.session)
+
+    def test_section_action_only_resets_selected_section_and_requires_perm(self):
+        from unittest.mock import patch
+        from django.contrib.admin.sites import AdminSite
+        from django.test import RequestFactory
+        from .admin import SectionAdmin
+
+        other = Section.objects.create(
+            group=self.group, year='1', name='DP-B', academic_year=self.ay,
+        )
+        outside_user = User.objects.create_user(
+            username='26NRI0105', password='ChosenPass#1', role=User.ROLE_STUDENT,
+        )
+        self._student('26NRI0105', user=outside_user, section=other)
+        before = self._snapshot()
+
+        model_admin = SectionAdmin(Section, AdminSite())
+        with patch.object(model_admin, 'message_user'):
+            model_admin.reset_student_passwords_action(
+                None, Section.objects.filter(pk=self.section.pk),
+            )
+
+        outside_user.refresh_from_db()
+        self.old_user.refresh_from_db()
+        self.assertTrue(outside_user.check_password('ChosenPass#1'))
+        self.assertTrue(self.old_user.check_password(self.DEFAULT))
+        self.assertEqual(self._snapshot(), before)
+
+        staff = User.objects.create_user(username='viewer_dp', password='x', is_staff=True)
+        request = RequestFactory().get('/admin/')
+        request.user = staff
+        self.assertFalse(model_admin.has_reset_student_passwords_permission(request))

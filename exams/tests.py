@@ -978,7 +978,11 @@ class Phase7ResultsAndAnalysisTests(TestCase):
         exam.refresh_from_db()
         self.assertTrue(exam.is_published)
 
-        # 4. Direct Excel upload on OnlineExam
+        # 4. Direct Excel upload on OnlineExam (raise Physics section limit to 2 so upload fits template)
+        sec_phy = exam.template.sections.filter(subject=self.physics).first()
+        if sec_phy:
+            sec_phy.question_count = 2
+            sec_phy.save(update_fields=['question_count'])
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.append([
@@ -998,7 +1002,12 @@ class Phase7ResultsAndAnalysisTests(TestCase):
             'direct.xlsx', buf.getvalue(),
             content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
-        res_up = self.client.post(reverse('exams_admin_online_exam_upload', args=[exam.pk]), {'file': upload})
+        res_prev = self.client.post(reverse('exams_admin_online_exam_upload', args=[exam.pk]), {'file': upload})
+        self.assertEqual(res_prev.status_code, 200)
+        res_up = self.client.post(reverse('exams_admin_online_exam_upload', args=[exam.pk]), {
+            'action': 'confirm',
+            'upload_token': res_prev.context['upload_token'],
+        })
         self.assertRedirects(res_up, reverse('exams_admin_online_exam_questions', args=[exam.pk]), fetch_redirect_response=False)
         self.assertEqual(exam.exam_questions.count(), 3)
 
@@ -1563,3 +1572,289 @@ class BatchAnalysisTests(TestCase):
         res_stu = self.client.get(reverse('exam_result_analytics', args=[self.ex2.pk]))
         self.assertEqual(res_stu.status_code, 200)
         self.assertContains(res_stu, 'Day 2 Test')
+
+
+class ExamQuestionUploadAndStorageTests(TestCase):
+    def setUp(self):
+        from datetime import timedelta
+        from decimal import Decimal
+        from django.utils import timezone
+        from .models import ExamTemplate, ExamTemplateSection, OnlineExam, OnlineExamQuestion
+
+        self.ay = AcademicYear.objects.create(
+            name='2026-2027-UP', is_active=True,
+            start_date='2026-06-01', end_date='2027-04-30',
+        )
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
+        self.sec = Section.objects.create(group=self.group, year='1', name='UP-A', academic_year=self.ay)
+        self.subj, _ = Subject.objects.get_or_create(name='Physics')
+        self.admin_user = User.objects.create_user(username='up_admin', password='pw', role='admin')
+        self.stu_user = User.objects.create_user(username='UP001', password='pw', role='student')
+        self.student = Student.objects.create(
+            admission_number='UP001', name='Upload Student', section=self.sec,
+            academic_year=self.ay, user=self.stu_user, is_active=True,
+        )
+        self.batch = Batch.objects.create(name='Upload Batch', academic_year=self.ay)
+        self.batch.students.add(self.student)
+
+        self.tpl = ExamTemplate.objects.create(name='Upload Tpl', duration_minutes=60)
+        ExamTemplateSection.objects.create(
+            template=self.tpl, subject=self.subj, question_type='single',
+            question_count=5, marks_correct=Decimal('4.00'), marks_wrong=Decimal('1.00'), order=1,
+        )
+        now = timezone.now()
+        self.exam = OnlineExam.objects.create(
+            title='Upload Exam', exam_type='mock', template=self.tpl,
+            window_start=now - timedelta(hours=1), window_end=now + timedelta(hours=2),
+            duration_minutes=60, is_published=True,
+        )
+        self.exam.batches.add(self.batch)
+        self.upload_url = reverse('exams_admin_online_exam_upload', args=[self.exam.pk])
+
+    def _make_xlsx(self, rows):
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.append(['subject', 'class_year', 'chapter', 'topic', 'difficulty', 'question_type', 'text',
+                   'option_a', 'option_b', 'option_c', 'option_d', 'correct_answer', 'ideal_seconds', 'solution'])
+        for r in rows:
+            ws.append(r)
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+        return SimpleUploadedFile('questions.xlsx', buf.getvalue(),
+                                  content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
+    def _make_png_bytes(self, color=(200, 50, 50)):
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new('RGB', (20, 20), color=color).save(buf, format='PNG')
+        return buf.getvalue()
+
+    def _make_zip(self, files_dict):
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, 'w') as zf:
+            for fname, data in files_dict.items():
+                zf.writestr(fname, data)
+        buf.seek(0)
+        return SimpleUploadedFile('images.zip', buf.getvalue(), content_type='application/zip')
+
+    def test_valid_upload_with_images_preview_and_confirm(self):
+        self.client.force_login(self.admin_user)
+        xlsx = self._make_xlsx([
+            ['Physics', '1', 'Kinematics', 'Motion', 'easy', 'single', 'Line1\nLine2', '1', '2', '3', '4', 'A', 60, 'Sol1'],
+            ['Physics', '1', 'Dynamics', 'Force', 'medium', 'single', 'Second Q', '5', '6', '7', '8', 'B', 90, 'Sol2'],
+        ])
+        zfile = self._make_zip({'Q1.png': self._make_png_bytes()})
+
+        res_prev = self.client.post(self.upload_url, {'file': xlsx, 'images_zip': zfile})
+        self.assertEqual(res_prev.status_code, 200)
+        self.assertFalse(res_prev.context['has_errors'])
+        token = res_prev.context['upload_token']
+        self.assertTrue(token)
+        self.assertEqual(self.exam.exam_questions.count(), 0)
+
+        res_conf = self.client.post(self.upload_url, {'action': 'confirm', 'upload_token': token}, follow=True)
+        self.assertEqual(res_conf.status_code, 200)
+        eqs = list(self.exam.exam_questions.select_related('question').order_by('order'))
+        self.assertEqual(len(eqs), 2)
+        self.assertEqual(eqs[0].question.text, 'Line1\nLine2')
+        self.assertTrue(bool(eqs[0].question.image.name))
+        self.assertFalse(bool(eqs[1].question.image.name))
+
+        # Duplicate upload of same questions + images must be blocked
+        xlsx_dup = self._make_xlsx([
+            ['Physics', '1', 'Kinematics', 'Motion', 'easy', 'single', 'Line1\nLine2', '1', '2', '3', '4', 'A', 60, 'Sol1'],
+        ])
+        zfile_dup = self._make_zip({'Q1.png': self._make_png_bytes()})
+        res_dup = self.client.post(self.upload_url, {'file': xlsx_dup, 'images_zip': zfile_dup})
+        self.assertEqual(res_dup.status_code, 200)
+        self.assertTrue(res_dup.context['has_errors'])
+        self.assertContains(res_dup, 'Duplicate question')
+
+    def test_one_bad_row_and_unmatched_image_import_nothing(self):
+        self.client.force_login(self.admin_user)
+        xlsx = self._make_xlsx([
+            ['Physics', '1', 'Kinematics', '', 'easy', 'single', 'Valid Q', '1', '2', '3', '4', 'A', 60, ''],
+            ['Physics', '1', 'Kinematics', '', 'easy', 'single', 'Bad Q', '1', '2', '3', '4', 'Z', 60, ''],
+        ])
+        res_bad = self.client.post(self.upload_url, {'file': xlsx})
+        self.assertEqual(res_bad.status_code, 200)
+        self.assertTrue(res_bad.context['has_errors'])
+        self.assertEqual(res_bad.context['upload_token'], '')
+        self.assertEqual(self.exam.exam_questions.count(), 0)
+
+        xlsx_ok = self._make_xlsx([
+            ['Physics', '1', 'Kinematics', '', 'easy', 'single', 'Only Q1', '1', '2', '3', '4', 'A', 60, ''],
+        ])
+        z_unmatched = self._make_zip({'Q5.png': self._make_png_bytes()})
+        res_unm = self.client.post(self.upload_url, {'file': xlsx_ok, 'images_zip': z_unmatched})
+        self.assertTrue(res_unm.context['has_errors'])
+        self.assertContains(res_unm, 'does not match any data row')
+        self.assertEqual(self.exam.exam_questions.count(), 0)
+
+    def test_upload_blocked_when_attempt_exists_and_s3_storage_without_path(self):
+        from unittest.mock import patch
+        from .models import ExamAttempt, OnlineExamQuestion
+
+        chap = Chapter.objects.create(subject=self.subj, name='Optics', class_year='1')
+        q = Question.objects.create(
+            chapter=chap, question_type='single', text='Optics Q',
+            options={'A': '1', 'B': '2', 'C': '3', 'D': '4'},
+            correct_answer='A', status='ready',
+        )
+        q.image.save('q_s3.png', SimpleUploadedFile('q_s3.png', self._make_png_bytes(), content_type='image/png'))
+        OnlineExamQuestion.objects.create(online_exam=self.exam, question=q, order=1)
+        self.student.photo.save('stu_s3.png', SimpleUploadedFile('stu_s3.png', self._make_png_bytes(), content_type='image/png'))
+
+        ExamAttempt.objects.create(
+            online_exam=self.exam, student=self.student, status='in_progress',
+            server_end_time=self.exam.window_end,
+        )
+
+        # Admin upload blocked once student has attempt
+        self.client.force_login(self.admin_user)
+        xlsx = self._make_xlsx([
+            ['Physics', '1', 'Optics', '', 'easy', 'single', 'New Q', '1', '2', '3', '4', 'A', 60, ''],
+        ])
+        res_blk = self.client.post(self.upload_url, {'file': xlsx}, follow=True)
+        self.assertContains(res_blk, 'Upload blocked')
+
+        # S3-style storage where .path raises NotImplementedError works via .open('rb')
+        from django.core.files.base import File
+        from django.core.files.storage import FileSystemStorage
+        png_bytes = self._make_png_bytes()
+        self.client.force_login(self.stu_user)
+        with patch.object(FileSystemStorage, 'path', side_effect=NotImplementedError('S3 has no .path')), \
+             patch.object(FileSystemStorage, '_open', return_value=File(io.BytesIO(png_bytes))):
+            r_img = self.client.get(reverse('exam_question_image', args=[q.pk]))
+            self.assertEqual(r_img.status_code, 200)
+            r_pho = self.client.get(reverse('exam_my_photo'))
+            self.assertEqual(r_pho.status_code, 200)
+
+
+class BatchResetStudentPasswordsActionTests(TestCase):
+    def test_action_through_admin_page_resets_batch_students(self):
+        ay = AcademicYear.objects.create(
+            name='2026-2027-BR', is_active=True, start_date='2026-06-01', end_date='2027-04-30',
+        )
+        batch = Batch.objects.create(name='Reset Batch', academic_year=ay)
+        student = Student.objects.create(
+            admission_number='26NRI0201', name='Batch Student',
+            mobile='9876543210', academic_year=ay,
+        )
+        batch.students.add(student)
+        admin_user = User.objects.create_superuser(
+            username='root_reset', password='KeepMe#123', email='r@example.com',
+        )
+        self.client.force_login(admin_user)
+
+        res = self.client.post(reverse('admin:exams_batch_changelist'), {
+            'action': 'reset_student_passwords_action',
+            '_selected_action': [batch.pk],
+        })
+
+        self.assertEqual(res.status_code, 302)
+        student.refresh_from_db()
+        self.assertTrue(student.user.check_password('srinri@2026'))
+        admin_user.refresh_from_db()
+        self.assertTrue(admin_user.check_password('KeepMe#123'))
+
+
+class StudentDetailsCardTests(TestCase):
+    def setUp(self):
+        from datetime import date, timedelta
+        from decimal import Decimal
+        from django.utils import timezone
+        from .models import ExamAttempt, ExamTemplate, ExamTemplateSection, OnlineExam
+
+        self.ay = AcademicYear.objects.create(
+            name='2026-2027-SD', is_active=True, start_date='2026-06-01', end_date='2027-04-30',
+        )
+        self.group, _ = Group.objects.get_or_create(code='MPC', defaults={'name': 'MPC'})
+        self.sec = Section.objects.create(group=self.group, year='1', name='SD-A', academic_year=self.ay)
+        self.subj, _ = Subject.objects.get_or_create(name='Physics')
+
+        self.u1 = User.objects.create_user(username='26SD001', password='pw', role='student')
+        self.s1 = Student.objects.create(
+            admission_number='26SD001',
+            hall_ticket_number='HT-99881',
+            name='Ananya Sharma',
+            father_name='Ramesh Sharma',
+            mobile='9876500001',
+            aadhaar='123456789012',
+            apaar_id='APAAR-1111',
+            address='123 Secret Lane',
+            date_of_birth=date(2009, 5, 14),
+            section=self.sec,
+            academic_year=self.ay,
+            user=self.u1,
+            is_active=True,
+        )
+        self.u2 = User.objects.create_user(username='26SD002', password='pw', role='student')
+        self.s2 = Student.objects.create(
+            admission_number='26SD002',
+            hall_ticket_number='HT-77777',
+            name='Vikram Rao',
+            father_name='Suresh Rao',
+            mobile='9876500002',
+            section=self.sec,
+            academic_year=self.ay,
+            user=self.u2,
+            is_active=True,
+        )
+
+        self.batch = Batch.objects.create(name='SD Batch', academic_year=self.ay)
+        self.batch.students.add(self.s1, self.s2)
+
+        self.tpl = ExamTemplate.objects.create(name='SD Tpl', duration_minutes=60)
+        ExamTemplateSection.objects.create(
+            template=self.tpl, subject=self.subj, question_type='single',
+            question_count=1, marks_correct=Decimal('4.00'), marks_wrong=Decimal('1.00'), order=1,
+        )
+        now = timezone.now()
+        self.exam = OnlineExam.objects.create(
+            title='SD Grand Test', exam_type='mock', template=self.tpl,
+            window_start=now - timedelta(hours=2), window_end=now + timedelta(hours=2),
+            duration_minutes=60, is_published=True, result_released=True,
+        )
+        self.exam.batches.add(self.batch)
+
+        ExamAttempt.objects.create(
+            online_exam=self.exam, student=self.s1, status='submitted',
+            server_end_time=now + timedelta(hours=1), submitted_at=now,
+            total_score=Decimal('4.00'),
+        )
+        ExamAttempt.objects.create(
+            online_exam=self.exam, student=self.s2, status='submitted',
+            server_end_time=now + timedelta(hours=1), submitted_at=now,
+            total_score=Decimal('0.00'),
+        )
+
+    def test_cards_show_logged_in_student_only_and_hide_sensitive_fields(self):
+        self.client.force_login(self.u1)
+        for url_name in ('exam_result', 'exam_result_analytics'):
+            res = self.client.get(reverse(url_name, args=[self.exam.pk]))
+            self.assertEqual(res.status_code, 200)
+            self.assertContains(res, 'Student Details')
+            self.assertContains(res, 'Ananya Sharma')
+            self.assertContains(res, '26SD001')
+            self.assertContains(res, 'HT-99881')
+            self.assertContains(res, 'Ramesh Sharma')
+            self.assertContains(res, 'SD-A')
+            self.assertContains(res, 'SD Grand Test')
+            # No photo -> no broken img tag for exam_my_photo
+            self.assertNotContains(res, reverse('exam_my_photo'))
+            # Other student's details must not appear
+            self.assertNotContains(res, 'Vikram Rao')
+            self.assertNotContains(res, 'HT-77777')
+            # Sensitive fields must not appear
+            self.assertNotContains(res, '123456789012')
+            self.assertNotContains(res, 'APAAR-1111')
+            self.assertNotContains(res, '9876500001')
+            self.assertNotContains(res, '123 Secret Lane')
+
+        # Even if URL has query params trying to spoof another admission_number, it is ignored
+        res_spoof = self.client.get(reverse('exam_result', args=[self.exam.pk]), {'admission_number': '26SD002'})
+        self.assertContains(res_spoof, 'Ananya Sharma')
+        self.assertNotContains(res_spoof, 'Vikram Rao')

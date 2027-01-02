@@ -7,7 +7,8 @@
 <title>{{ exam.title }} — Sri NRI CBT</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="if (window.renderMath) window.renderMath();"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #F1F5F9; color: #0F172A; display: flex; flex-direction: column; min-height: 100vh; }
@@ -86,7 +87,7 @@
         <span id="qTypeBadge"></span>
       </div>
       <div class="q-body">
-        <div id="qText"></div>
+        <div id="qText" style="white-space:pre-line;"></div>
         <div id="qImageWrap" style="margin-top:12px;"></div>
         <div id="qAnswerArea"></div>
       </div>
@@ -160,11 +161,20 @@
 
   function renderMath() {
     if (window.renderMathInElement) {
-      renderMathInElement(document.querySelector('.q-body'), {
-        delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}]
-      });
+      const qBody = document.querySelector('.q-body');
+      if (qBody) {
+        renderMathInElement(qBody, {
+          delimiters: [
+            {left: '$$', right: '$$', display: true},
+            {left: '$', right: '$', display: false},
+            {left: '\\(', right: '\\)', display: false},
+            {left: '\\[', right: '\\]', display: true}
+          ]
+        });
+      }
     }
   }
+  window.renderMath = renderMath;
 
   function renderSubjectTabs() {
     const bar = document.getElementById('subjTabs');

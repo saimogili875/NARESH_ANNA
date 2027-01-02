@@ -1,5 +1,6 @@
 from django.contrib import admin, messages
 from django.utils import timezone
+from accounts.admin_actions import ResetStudentPasswordsMixin
 from accounts.student_accounts import bulk_create_student_accounts
 from students.models import Student
 from .models import (
@@ -19,12 +20,15 @@ from .models import (
 
 
 @admin.register(Batch)
-class BatchAdmin(admin.ModelAdmin):
+class BatchAdmin(ResetStudentPasswordsMixin, admin.ModelAdmin):
     list_display = ('name', 'academic_year', 'student_count', 'created_at')
     list_filter = ('academic_year',)
     search_fields = ('name',)
     filter_horizontal = ('students',)
-    actions = ['bulk_create_student_accounts_action']
+    actions = ['bulk_create_student_accounts_action', 'reset_student_passwords_action']
+
+    def students_for(self, queryset):
+        return Student.objects.filter(exam_batches__in=queryset).distinct()
 
     @admin.display(description='Students')
     def student_count(self, obj):
