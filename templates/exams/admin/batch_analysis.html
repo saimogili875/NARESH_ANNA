@@ -180,8 +180,8 @@
             <td><a href="?{{ base_query }}&student_id={{ r.student.pk }}" class="fw-semibold text-decoration-none">{{ r.name }}</a> <span class="text-muted small">({{ r.section }})</span></td>
             <td>{{ r.tests_taken }}</td>
             <td>{{ r.tests_missed }}</td>
-            <td>{{ r.score_pct }}%</td>
-            <td>{{ r.accuracy }}%</td>
+            <td>{% if r.score_pct is not None %}{{ r.score_pct }}%{% else %}&mdash;{% endif %}</td>
+            <td>{% if r.accuracy is not None %}{{ r.accuracy }}%{% else %}&mdash;{% endif %}</td>
             <td>{{ r.rank|default:"-" }}</td>
           </tr>
           {% empty %}
